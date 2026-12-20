@@ -24,9 +24,15 @@ class ReminderPlanner {
     AppSnapshot state,
     DateTime now, {
     Set<String> handled = const {},
+    bool includePaused = false,
   }) {
     final planned = <String, AlarmSpec>{};
     if (state.demo) return [];
+
+    bool eligible(DateTime instant) =>
+        instant.isAfter(now) &&
+        (includePaused || state.settings.allowsAlarmAt(instant));
+
     for (final entry in state.entries) {
       final source = state.source(entry.sourceId);
       if (source == null ||
@@ -42,7 +48,7 @@ class ReminderPlanner {
         state.settings,
       ).toSet()) {
         final when = entry.start.toUtc().subtract(Duration(minutes: minutes));
-        if (!when.isAfter(now.toUtc())) continue;
+        if (!eligible(when)) continue;
         final id = stableId([entry.canonicalId, when.toIso8601String()]);
         if (handled.contains(id)) continue;
         final existing = planned[id];
@@ -68,7 +74,7 @@ class ReminderPlanner {
           task.completed ||
           task.pendingCompletion ||
           task.alarmAt == null ||
-          !task.alarmAt!.isAfter(now.toUtc())) {
+          !eligible(task.alarmAt!)) {
         continue;
       }
       final id = stableId([

@@ -9,6 +9,7 @@ import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../reminders/presentation/alarm_pause.dart';
 
 class TasksScreen extends ConsumerWidget {
   const TasksScreen({super.key});
@@ -49,6 +50,7 @@ class TasksScreen extends ConsumerWidget {
           const SizedBox(height: 14),
           const Text('A place for everything you want to remember.'),
           const SizedBox(height: 22),
+          const AlarmPauseNotice(),
           const Notice(
             'Google shares task dates, but not times. Add an alarm here for a heads-up when you need it.',
             icon: Icons.lightbulb_outline_rounded,
@@ -187,6 +189,7 @@ class TaskDetailScreen extends ConsumerWidget {
                   ),
                 ],
                 const SizedBox(height: 28),
+                const AlarmPauseNotice(),
                 Card(
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(20),

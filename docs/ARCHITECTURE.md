@@ -32,11 +32,15 @@ Identifiable event instances coalesce by iCalUID (or calendar/provider ID fallba
 
 The planner applies occurrence → series → calendar → app offsets. Source mode is the master gate. All-day events, canceled occurrences (absent from snapshots), explicitly declined invitations and completed tasks do not ring. A watched event without the user's attendee record still qualifies.
 
+The All alarms switch applies to Nextbell on this device. It preserves calendar selections, offsets and task times. Turning it off cancels native schedules, active alarms, snoozes and tests. A timed pause stores an absolute UTC cutoff. The planner skips reminders before that instant and schedules later ones immediately so delivery resumes even with Flutter stopped. Ending a pause early rebuilds future reminders without replaying missed ones.
+
 Native action queues commit handled state to SQLite before acknowledgement. Dismiss suppresses one alarm ID; subsequent offsets remain. Snoozes persist natively and survive app termination. Collision reconciliation merges an identifiable occurrence at an identical firing instant. Reconciliation is serialized inside database transactions across engines; only successful native schedules are reported as coverage. New earlier alarms can evict later unhandled schedules when the OS is full. Capacity/permission failures remain visible and retryable.
 
 ## Platform limits
 
 Android uses `setAlarmClock`, exact-alarm special access, a foreground alarm audio service and immediate native controls. Boot/package/clock/timezone/permission receivers restore future schedules and skip expired alarms. Android force-stop is a distinct OS state: delivery and background work may remain blocked until the user opens the app again. Do not promise delivery through force-stop or an OEM's unsupported power restrictions.
+
+The Android full-screen activity and foreground service observe the same ordered list of ringing alarms in device-protected storage. Overlapping reminders share one player and notification. Dismiss and Snooze act on the displayed reminder and advance to the next one. Dismiss all targets the IDs shown when the control was rendered. When the list empties, the service releases audio, vibration and the wake lock immediately.
 
 iOS 26 uses AlarmKit fixed dates with custom native stop/snooze intents. AlarmKit authorization is independent of regular notifications. Native presentation, Focus behavior and limits must be verified on signed physical devices. No Flutter animation delays audio or native controls.
 

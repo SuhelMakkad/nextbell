@@ -8,6 +8,7 @@ import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../reminders/presentation/alarm_pause.dart';
 import '../../reminders/presentation/offset_editor.dart';
 
 class EventDetailScreen extends ConsumerWidget {
@@ -130,6 +131,7 @@ class EventDetailScreen extends ConsumerWidget {
             ),
           ],
           const SectionHeading('A heads-up, your way'),
+          const AlarmPauseNotice(),
           if (entry is BusyBlock)
             const Notice(
               'This is a shared busy period, which may contain multiple meetings. It follows the calendar’s reminder defaults.',

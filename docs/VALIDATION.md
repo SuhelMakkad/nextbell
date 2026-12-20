@@ -57,7 +57,7 @@ Record OS/build, device model, app commit, timezone, battery state, expected/act
 
 The Android 16 / API 36 Pixel 9 emulator passed the native-bridge and three-screen navigation smoke test. This uses a real Flutter engine and native plugin, with sample data. Use `flutter test integration_test/native_smoke_test.dart -d DEVICE_ID` to repeat it.
 
-The native delivery integration test also passed on that emulator. `integration_test/alarm_delivery_test.dart` schedules a temporary native alarm, waits for its ringing state, then cancels and acknowledges its actions. It needs alarm permission first and is intentionally separate from unit tests. On a dedicated development emulator with the app installed:
+The native delivery integration test also passed on that emulator. `integration_test/alarm_delivery_test.dart` schedules two temporary alarms at the same instant and checks that canceling one leaves the other ringing. It then cancels the remaining alarm and acknowledges both sets of actions. It needs alarm permission first and is intentionally separate from unit tests. On a dedicated development emulator with the app installed:
 
 ```sh
 adb shell appops set com.suhel.nextbell SCHEDULE_EXACT_ALARM allow
@@ -97,3 +97,11 @@ Replaced Android’s default gray/all-capital buttons with Nextbell’s rounded 
 On the A001 phone, reviewed the actual lock-screen alarm, exercised both Snooze and Dismiss, and received the snoozed alarm. At system font scale 2.0 with animator duration scale 0, the title wrapped and both controls remained fully visible; Dismiss stopped the alarm. Restored font scale 1.0 and the original unset animator setting. No temporary test alarm remains.
 
 Four Android native tests, Android lint, debug APK and unsigned release APK builds pass. Lint reports existing plugin warnings; no warning originates from the new activity/resources. Lint caught an API-27-only navigation-bar attribute, which was removed from the minimum-API-26 theme; the AndroidX window controller handles navigation-bar appearance.
+
+## Android dismissal and pause controls — December 20, 2026
+
+On a Nothing A001 running Android 16, a separate debug application ID isolated six temporary task reminders from the installed store build. Switching All alarms off removed the six schedules. Switching it on restored them. A one-minute pause skipped the first reminder and retained the five later ones. The phone was locked and the test process terminated before delivery resumed.
+
+The first pair fired together with one Android alarm audio player. Dismissing the displayed alarm kept the other on screen. Dismissing the second stopped playback. Dismiss all cleared the next pair while preserving a later standalone alarm, which stopped with one full-screen dismissal. After each final dismissal Android reported no active alarm audio, notification, foreground service or wake lock, and recorded vibration release. These checks used Android playback state. The test copy was removed, and the store build still had its original 500 scheduled alarms.
+
+An Android 16 emulator also passed the simultaneous-delivery integration test and notification dismissal checks. The mobile check passed formatting, analysis, 55 Flutter tests and eight Android native tests. iOS delivery was not tested in this run.

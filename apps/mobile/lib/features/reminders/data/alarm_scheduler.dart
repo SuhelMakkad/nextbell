@@ -58,26 +58,61 @@ class NativeAlarmScheduler implements AlarmScheduler {
       await _ingestActions();
       await db.transaction(() async {
         final state = await db.snapshot();
+        final now = clock();
+        final existing = await host.alarms();
+
+        // Android may already have queued a broadcast that is no longer listed
+        // as future and hasn't reached the receiver yet. Cancel its stored ID too.
+        final mutedIds = {
+          for (final a in state.alarms)
+            if (!state.settings.allowsAlarmAt(a.fireAt)) a.id,
+        };
+
+        if (!state.settings.alarmsEnabled) {
+          await host.cancelAlarms(
+            {...mutedIds, for (final a in existing) a.id}.toList(),
+          );
+          await db.deleteKind('alarm');
+          await db.health({'alarmError': null});
+          return;
+        }
+
         final handled = (await db.list('handled'))
             .map((r) => r['id'] as String)
             .toSet();
-        final expected = planner.plan(state, clock(), handled: handled);
+        final expected = planner.plan(state, now, handled: handled);
+        // A snooze can fall after the pause even when its parent fired before it.
         final parents = {
-          for (final a in planner.plan(state, DateTime.utc(1970))) a.id: a,
+          for (final a in planner.plan(
+            state,
+            DateTime.utc(1970),
+            includePaused: true,
+          ))
+            a.id: a,
         };
         final desired = {for (final a in expected) a.id: _native(a)};
-        final existing = await host.alarms();
-        for (final alarm in existing.where((a) => a.ringing)) {
+
+        final allowed = existing.where((alarm) {
+          final time = alarm.ringing
+              ? now
+              : DateTime.fromMillisecondsSinceEpoch(
+                  alarm.fireAtMillis,
+                  isUtc: true,
+                );
+          return state.settings.allowsAlarmAt(time);
+        }).toList();
+
+        for (final alarm in allowed.where((a) => a.ringing)) {
           if (parents.containsKey(alarm.parentId ?? alarm.id) ||
               alarm.entryId == 'test') {
             desired[alarm.id] = alarm;
           }
         }
         // Snoozes are native and must survive app termination and reconciliation.
-        for (final alarm in existing.where((a) => a.parentId != null)) {
+        for (final alarm in allowed.where((a) => a.parentId != null)) {
           final parent = parents[alarm.parentId];
           if (parent == null ||
-              alarm.fireAtMillis <= clock().millisecondsSinceEpoch) {
+              alarm.fireAtMillis <= now.millisecondsSinceEpoch) {
             continue;
           }
           final collision = desired.values.any(
@@ -99,18 +134,16 @@ class NativeAlarmScheduler implements AlarmScheduler {
           }
         }
         // A user-triggered test alarm survives sync until it fires.
-        for (final alarm in existing.where(
+        for (final alarm in allowed.where(
           (a) =>
               a.entryId == 'test' &&
-              a.fireAtMillis > clock().millisecondsSinceEpoch,
+              a.fireAtMillis > now.millisecondsSinceEpoch,
         )) {
           desired[alarm.id] = alarm;
         }
-        final remove = existing
-            .where((a) => !desired.containsKey(a.id))
-            .map((a) => a.id)
-            .toList();
-        await host.cancelAlarms(remove);
+        final remove = {...mutedIds, for (final a in existing) a.id}
+          ..removeAll(desired.keys);
+        await host.cancelAlarms(remove.toList());
         final permission = await host.permissions();
         final scheduled = <AlarmSpec>[];
         String? issue;
@@ -118,7 +151,10 @@ class NativeAlarmScheduler implements AlarmScheduler {
           // Do not present a cached plan as successfully scheduled after revocation.
           issue = 'Allow alarms in Settings to schedule your reminders.';
         } else {
-          final byId = {for (final a in existing) a.id: a};
+          final byId = {
+            for (final a in existing)
+              if (desired.containsKey(a.id)) a.id: a,
+          };
           final ordered = desired.values.toList()
             ..sort((a, b) => a.fireAtMillis.compareTo(b.fireAtMillis));
           for (final alarm in ordered) {
@@ -206,13 +242,18 @@ class NativeAlarmScheduler implements AlarmScheduler {
   @override
   Future<void> testAlarm() => _serial(() async {
     final now = clock().toUtc();
+    final settings = (await db.snapshot()).settings;
+    if (!settings.allowsAlarmAt(now)) {
+      throw StateError('Turn alarms back on before testing.');
+    }
+
     final alarm = NativeAlarm(
       id: stableId(['test', now.toIso8601String()]),
       entryId: 'test',
       title: 'Hello from Nextbell',
       subtitle: 'A little heads-up for what’s next.',
       fireAtMillis: now.add(const Duration(seconds: 10)).millisecondsSinceEpoch,
-      snoozeMinutes: 5,
+      snoozeMinutes: settings.snoozeMinutes,
       sourceIds: [],
     );
     try {

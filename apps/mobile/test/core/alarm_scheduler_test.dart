@@ -300,4 +300,123 @@ void main() {
     );
     expect((await db.snapshot()).alarmError, contains('could not be canceled'));
   });
+
+  test(
+    'global switch cancels ringing, snoozed and test alarms and survives sync',
+    () async {
+      await scheduler.reconcile();
+      final originalIds = host.scheduled.keys.toSet();
+      final first = host.scheduled.values.first;
+
+      first.ringing = true;
+      host.scheduled['snooze'] = NativeAlarm(
+        id: 'snooze',
+        parentId: first.id,
+        entryId: first.entryId,
+        title: first.title,
+        subtitle: 'Snoozed reminder',
+        fireAtMillis: first.fireAtMillis + 10000,
+        snoozeMinutes: 5,
+        sourceIds: first.sourceIds,
+      );
+      await scheduler.testAlarm();
+
+      const off = AppSettings(alarmsEnabled: false);
+      await ReminderRepository(db).saveSettings(off);
+      await scheduler.reconcile();
+
+      expect(host.scheduled, isEmpty);
+      expect((await db.snapshot()).alarms, isEmpty);
+      await expectLater(scheduler.testAlarm(), throwsStateError);
+
+      await scheduler.reconcile();
+      expect(host.scheduled, isEmpty);
+
+      await ReminderRepository(db)
+          .saveSettings(off.copyWith(alarmsEnabled: true));
+      await scheduler.reconcile();
+      expect(host.scheduled.keys.toSet(), originalIds);
+    },
+  );
+
+  test(
+    'timed pause skips reminders before the cutoff and pre-schedules the rest',
+    () async {
+      final cutoff = DateTime.utc(2026, 9, 6, 14, 55);
+      final pause = AppSettings(alarmsPausedUntil: cutoff);
+
+      await scheduler.reconcile();
+      await scheduler.testAlarm();
+      await ReminderRepository(db).saveSettings(pause);
+
+      await scheduler.reconcile();
+      final remaining = host.scheduled.values.single;
+      expect(remaining.fireAtMillis, cutoff.millisecondsSinceEpoch);
+      await expectLater(scheduler.testAlarm(), throwsStateError);
+
+      final stored = (await db.snapshot()).settings;
+      expect(stored.copyWith(theme: 'dark').alarmsPausedUntil, cutoff);
+      expect(stored.allowsAlarmAt(cutoff), isTrue);
+
+      final resumed = NativeAlarmScheduler(db, host, clock: () => cutoff);
+      await resumed.reconcile();
+      expect(host.scheduled, isEmpty);
+
+      await resumed.testAlarm();
+      expect(host.scheduled.values.single.entryId, 'test');
+    },
+  );
+
+  test('ending a timer early restores only future alarms', () async {
+    final pause = AppSettings(alarmsPausedUntil: DateTime.utc(2026, 9, 6, 16));
+    await ReminderRepository(db).saveSettings(pause);
+    await scheduler.reconcile();
+    expect(host.scheduled, isEmpty);
+
+    final enabled = pause.copyWith(alarmsEnabled: true);
+    expect(enabled.alarmsPausedUntil, isNull);
+    await ReminderRepository(db).saveSettings(enabled);
+
+    await NativeAlarmScheduler(
+      db,
+      host,
+      clock: () => DateTime.utc(2026, 9, 6, 14, 51),
+    ).reconcile();
+
+    expect(
+      host.scheduled.values.single.fireAtMillis,
+      DateTime.utc(2026, 9, 6, 14, 55).millisecondsSinceEpoch,
+    );
+  });
+
+  test(
+    'timer keeps only snoozes outside the pause, including a paused parent',
+    () async {
+      await scheduler.reconcile();
+      final first = host.scheduled.values.first;
+      final cutoff = DateTime.utc(2026, 9, 6, 14, 53);
+
+      for (final offset in [-1, 1]) {
+        final id = 'snooze$offset';
+        host.scheduled[id] = NativeAlarm(
+          id: id,
+          parentId: first.id,
+          entryId: first.entryId,
+          title: first.title,
+          subtitle: 'Snoozed reminder',
+          fireAtMillis: cutoff.millisecondsSinceEpoch + offset * 60000,
+          snoozeMinutes: 5,
+          sourceIds: first.sourceIds,
+        );
+      }
+
+      await ReminderRepository(db)
+          .saveSettings(AppSettings(alarmsPausedUntil: cutoff));
+      await scheduler.reconcile();
+
+      expect(host.scheduled, contains('snooze1'));
+      expect(host.scheduled, isNot(contains('snooze-1')));
+      expect(host.scheduled, hasLength(2));
+    },
+  );
 }

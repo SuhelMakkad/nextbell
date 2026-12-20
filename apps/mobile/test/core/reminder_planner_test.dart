@@ -51,6 +51,46 @@ void main() {
       DateTime.utc(2026, 9, 5, 14, 55),
     ]);
   });
+
+  test(
+    'the same pause applies to tasks and calendar reminders at the same time',
+    () {
+      final at = start.subtract(const Duration(minutes: 5));
+      const list = TaskListSource(
+        id: 'list',
+        accountId: 'a',
+        providerId: 'list',
+        title: 'Tasks',
+        selected: true,
+      );
+      final task = TaskItem(
+        id: 'task',
+        listId: list.id,
+        providerId: 'task',
+        title: 'Send notes',
+        alarmAt: at,
+      );
+
+      List<AlarmSpec> alarms(AppSettings settings) => planner.plan(
+        AppSnapshot(
+          sources: [source],
+          entries: [event()],
+          taskLists: [list],
+          tasks: [task],
+          settings: settings,
+        ),
+        now,
+      );
+
+      expect(alarms(AppSettings.fromJson({})), hasLength(3));
+      expect(alarms(const AppSettings(alarmsEnabled: false)), isEmpty);
+      expect(alarms(AppSettings(alarmsPausedUntil: start)), isEmpty);
+
+      final after = alarms(AppSettings(alarmsPausedUntil: at));
+      expect(after.map((a) => a.entryId), unorderedEquals(['task', 'event']));
+      expect(after.map((a) => a.fireAt), everyElement(at));
+    },
+  );
   test(
     'occurrence > series > calendar > app, including explicitly disabled',
     () {

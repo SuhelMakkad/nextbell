@@ -9,6 +9,7 @@ import '../../../core/application/app_services.dart';
 import '../../../core/config/public_links.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../reminders/presentation/alarm_pause.dart';
 import '../../reminders/presentation/offset_editor.dart';
 import '../../agenda/presentation/event_detail_screen.dart';
 
@@ -51,7 +52,10 @@ class SettingsScreen extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.notifications_active_outlined),
                 title: Text(AppLocalizations.of(context).alarmsAndReminders),
-                subtitle: Text(formatOffsets(state.settings.minutes)),
+                subtitle: Text(
+                  ref.watch(alarmPauseLabelProvider) ??
+                      formatOffsets(state.settings.minutes),
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push('/alarm-settings'),
               ),
@@ -140,6 +144,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final service = ref.read(servicesProvider);
+    final pause = ref.watch(alarmPauseLabelProvider);
     return Scaffold(
       appBar: AppBar(
         title: Text(AppLocalizations.of(context).alarmsAndReminders),
@@ -170,6 +175,11 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
             ],
           ),
           const SizedBox(height: 24),
+          AlarmControls(
+            settings: state.settings,
+            onChanged: service.saveSettings,
+          ),
+          const SizedBox(height: 16),
           Card(
             child: Column(
               children: [
@@ -283,16 +293,18 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
               label: 'Test an alarm in 10 seconds',
               outlined: true,
               icon: Icons.play_arrow_rounded,
-              onPressed: () async {
-                await service.alarms.testAlarm();
-                if (context.mounted) {
-                  setState(() => delight++);
-                  showMessage(
-                    context,
-                    'Your test alarm will ring in 10 seconds.',
-                  );
-                }
-              },
+              onPressed: pause != null
+                  ? null
+                  : () async {
+                      await service.alarms.testAlarm();
+                      if (context.mounted) {
+                        setState(() => delight++);
+                        showMessage(
+                          context,
+                          'Your test alarm will ring in 10 seconds.',
+                        );
+                      }
+                    },
             ),
           ],
           if (state.alarmError != null) ...[
@@ -305,9 +317,10 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
               contentPadding: const EdgeInsets.all(20),
               title: Text('${state.alarms.length} alarms scheduled'),
               subtitle: Text(
-                state.alarms.isEmpty
-                    ? 'Enabled future reminders will appear here.'
-                    : 'Last scheduled alarm: ${DateFormat.MMMd().add_jm().format(state.alarms.last.fireAt.toLocal())}',
+                pause ??
+                    (state.alarms.isEmpty
+                        ? 'Enabled future reminders will appear here.'
+                        : 'Last scheduled alarm: ${DateFormat.MMMd().add_jm().format(state.alarms.last.fireAt.toLocal())}'),
               ),
             ),
           ),

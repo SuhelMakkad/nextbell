@@ -11,12 +11,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val id = intent.getStringExtra("id") ?: return
         when (intent.action) {
             "ring" -> {
-                if (store.get(id) == null) return
-                store.activate(id)
-                store.record(id, "fired")
+                if (!store.activate(id)) return
                 ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
             }
-            "snooze", "dismiss" -> runCatching { store.handle(id, intent.action == "snooze") }
+            "snooze" -> runCatching { store.snooze(id) }
+            "dismiss" -> store.dismiss(intent.getStringArrayListExtra("ids") ?: listOf(id))
         }
     }
 }

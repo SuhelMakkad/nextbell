@@ -383,33 +383,52 @@ class AppSettings {
   const AppSettings({
     this.minutes = const [10, 5],
     this.snoozeMinutes = 5,
+    this.alarmsEnabled = true,
+    this.alarmsPausedUntil,
     this.theme = 'system',
     this.onboarded = false,
   });
   final List<int> minutes;
   final int snoozeMinutes;
+  final bool alarmsEnabled;
+  final DateTime? alarmsPausedUntil;
   final String theme;
   final bool onboarded;
+
+  bool allowsAlarmAt(DateTime instant) =>
+      alarmsEnabled &&
+      (alarmsPausedUntil == null || !instant.isBefore(alarmsPausedUntil!));
+
   AppSettings copyWith({
     List<int>? minutes,
     int? snoozeMinutes,
+    bool? alarmsEnabled,
+    DateTime? alarmsPausedUntil,
     String? theme,
     bool? onboarded,
   }) => AppSettings(
     minutes: minutes ?? this.minutes,
     snoozeMinutes: snoozeMinutes ?? this.snoozeMinutes,
+    alarmsEnabled: alarmsEnabled ?? this.alarmsEnabled,
+    alarmsPausedUntil:
+        alarmsPausedUntil ??
+        (alarmsEnabled == null ? this.alarmsPausedUntil : null),
     theme: theme ?? this.theme,
     onboarded: onboarded ?? this.onboarded,
   );
   Json toJson() => {
     'minutes': minutes,
     'snoozeMinutes': snoozeMinutes,
+    'alarmsEnabled': alarmsEnabled,
+    'alarmsPausedUntil': alarmsPausedUntil?.toUtc().toIso8601String(),
     'theme': theme,
     'onboarded': onboarded,
   };
   factory AppSettings.fromJson(Json j) => AppSettings(
     minutes: offsets(j['minutes']) ?? const [10, 5],
     snoozeMinutes: j['snoozeMinutes'] ?? 5,
+    alarmsEnabled: j['alarmsEnabled'] ?? true,
+    alarmsPausedUntil: date(j['alarmsPausedUntil']),
     theme: j['theme'] ?? 'system',
     onboarded: j['onboarded'] ?? false,
   );

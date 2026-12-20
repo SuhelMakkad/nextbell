@@ -11,6 +11,7 @@ import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../reminders/presentation/alarm_pause.dart';
 import '../../reminders/presentation/offset_editor.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
@@ -129,6 +130,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
+              const AlarmPauseNotice(),
               if (state.alarmError != null) ...[
                 Notice(
                   state.alarmError!,
@@ -243,6 +245,15 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   }
 }
 
+List<int> _enabledOffsets(
+  WidgetRef ref,
+  AgendaEntry entry,
+  AppSnapshot state,
+) => ref.read(servicesProvider).offsetsFor(entry, state).where((minutes) {
+  final time = entry.start.subtract(Duration(minutes: minutes));
+  return state.settings.allowsAlarmAt(time);
+}).toList();
+
 class _NextCard extends ConsumerWidget {
   const _NextCard({required this.entry, required this.state});
   final AgendaEntry entry;
@@ -250,7 +261,7 @@ class _NextCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final minutes = entry.start.difference(DateTime.now()).inMinutes;
-    final offsets = ref.read(servicesProvider).offsetsFor(entry, state);
+    final offsets = _enabledOffsets(ref, entry, state);
     return PressFeedback(
       child: Material(
         color: const Color(0xff282145),
@@ -374,7 +385,7 @@ class EventCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final source = state.source(entry.sourceId)!;
     final allDay = entry is CalendarEvent && (entry as CalendarEvent).allDay;
-    final reminder = ref.read(servicesProvider).offsetsFor(entry, state);
+    final reminder = _enabledOffsets(ref, entry, state);
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(24),

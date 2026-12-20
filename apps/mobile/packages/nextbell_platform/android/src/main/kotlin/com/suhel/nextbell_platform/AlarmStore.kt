@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import org.json.JSONArray
@@ -29,7 +30,26 @@ internal class AlarmStore(private val context: Context) {
             runCatching { decode(JSONObject(value as String)) }.getOrNull()
         }
     }
-    fun get(id: String): NativeAlarm? = all().firstOrNull { it.id == id }
+    fun get(id: String): NativeAlarm? = synchronized(lock) {
+        val value = prefs.getString("alarm:$id", null) ?: return null
+        runCatching { decode(JSONObject(value)) }.getOrNull()
+    }
+
+    fun ringing(): List<NativeAlarm> = synchronized(lock) {
+        active().mapNotNull(::get)
+    }
+
+    // Activities and the service share one process. Keep the listener strongly
+    // referenced until its owner stops observing, including across new intents.
+    fun observeActive(onChange: () -> Unit): () -> Unit {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "active") onChange()
+        }
+
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     private fun intent(a: NativeAlarm) = PendingIntent.getBroadcast(context, 0,
         Intent(context, AlarmReceiver::class.java).setAction("ring").setData(Uri.parse("nextbell://alarm/${a.id}"))
             .putExtra("id", a.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -55,31 +75,62 @@ internal class AlarmStore(private val context: Context) {
         }
     }
     fun cancel(ids: List<String>) = synchronized(lock) {
-        ids.forEach { id -> get(id)?.let { manager.cancel(intent(it)) }; prefs.edit().remove("alarm:$id").commit() }
-        val active = active().filterNot { ids.contains(it) }
-        prefs.edit().putString("active", JSONArray(active).toString()).commit()
-        AlarmService.refreshIfRunning(context)
+        remove(ids.mapNotNull(::get))
     }
-    fun restore(afterBoot: Boolean = false) {
+
+    private fun remove(alarms: List<NativeAlarm>, action: String? = null) {
+        if (alarms.isEmpty()) return
+
+        val removed = alarms.map { it.id }.toSet()
+        val remaining = active().filterNot { it in removed }
+        val edit = prefs.edit()
+
+        if (action != null) record(edit, alarms.map { it.parentId ?: it.id }, action)
+        removed.forEach { edit.remove("alarm:$it") }
+
+        // Commit once, so a racing broadcast cannot see a half-dismissed group.
+        // This also stops playback before canceling a large batch of OS schedules.
+        edit.putString("active", JSONArray(remaining).toString()).commit()
+        alarms.forEach { manager.cancel(intent(it)) }
+    }
+
+    fun restore(afterBoot: Boolean = false) = synchronized(lock) {
         val now = System.currentTimeMillis()
-        val expired = all().filter { it.fireAtMillis <= now && (afterBoot || !active().contains(it.id)) }
-        expired.forEach { record(it.parentId ?: it.id, "expired") }
-        cancel(expired.map { it.id })
-        all().filter { it.fireAtMillis > now }.forEach { runCatching { schedule(it) } }
+        val active = active().toSet()
+        val alarms = all()
+
+        remove(alarms.filter { it.fireAtMillis <= now && (afterBoot || it.id !in active) }, "expired")
+        alarms.filter { it.fireAtMillis > now }.forEach { runCatching { schedule(it) } }
     }
+
     fun active(): List<String> = synchronized(lock) {
-        val array = JSONArray(prefs.getString("active", "[]")); (0 until array.length()).map { array.getString(it) }
+        val array = JSONArray(prefs.getString("active", "[]"))
+        (0 until array.length()).map { array.getString(it) }
     }
-    fun activate(id: String) = synchronized(lock) {
-        prefs.edit().putString("active", JSONArray((active() + id).distinct()).toString()).commit()
+
+    fun activate(id: String): Boolean = synchronized(lock) {
+        val active = active()
+        if (id in active || get(id) == null) return false
+
+        val edit = prefs.edit()
+        record(edit, listOf(id), "fired")
+        edit.putString("active", JSONArray(active + id).toString()).commit()
+        true
     }
-    fun record(id: String, kind: String) = synchronized(lock) {
-        prefs.edit().putLong("handled:$id", System.currentTimeMillis()).commit()
+
+    private fun record(edit: SharedPreferences.Editor, ids: List<String>, kind: String) {
+        val now = System.currentTimeMillis()
         val array = JSONArray(prefs.getString("actions", "[]"))
-        array.put(JSONObject().put("id", UUID.randomUUID().toString()).put("alarmId", id).put("kind", kind)
-            .put("at", System.currentTimeMillis()))
-        prefs.edit().putString("actions", array.toString()).commit()
+
+        for (id in ids) {
+            edit.putLong("handled:$id", now)
+            array.put(JSONObject().put("id", UUID.randomUUID().toString())
+                .put("alarmId", id).put("kind", kind).put("at", now))
+        }
+
+        edit.putString("actions", array.toString())
     }
+
     fun actions(): List<NativeAlarmAction> = synchronized(lock) {
         val a = JSONArray(prefs.getString("actions", "[]"))
         (0 until a.length()).map { val j = a.getJSONObject(it)
@@ -90,14 +141,23 @@ internal class AlarmStore(private val context: Context) {
         (0 until a.length()).forEach { if (!ids.contains(a.getJSONObject(it).getString("id"))) next.put(a.getJSONObject(it)) }
         prefs.edit().putString("actions", next.toString()).commit()
     }
-    fun handle(id: String, snooze: Boolean) {
-        val alarm = get(id) ?: return
-        record(alarm.parentId ?: id, if (snooze) "snooze" else "dismiss")
-        if (snooze) {
-            // Schedule first: if permission was revoked, the current alarm stays actionable.
-            schedule(alarm.copy(id = UUID.randomUUID().toString(), parentId = alarm.parentId ?: alarm.id,
-                subtitle = "Snoozed reminder", fireAtMillis = System.currentTimeMillis() + alarm.snoozeMinutes * 60_000))
-        }
-        cancel(listOf(id))
+    fun dismiss(ids: List<String>) = synchronized(lock) {
+        // Only acknowledge the alarms the user saw, even for a delayed notification tap.
+        remove(ringing().filter { it.id in ids }, "dismiss")
+    }
+
+    fun snooze(id: String) = synchronized(lock) {
+        val alarm = ringing().firstOrNull { it.id == id } ?: return@synchronized
+        val parent = alarm.parentId ?: id
+
+        // A failed schedule must leave the current reminder actionable.
+        schedule(alarm.copy(
+            id = UUID.randomUUID().toString(),
+            parentId = parent,
+            subtitle = "Snoozed reminder",
+            fireAtMillis = System.currentTimeMillis() + alarm.snoozeMinutes * 60_000,
+        ))
+
+        remove(listOf(alarm), "snooze")
     }
 }
