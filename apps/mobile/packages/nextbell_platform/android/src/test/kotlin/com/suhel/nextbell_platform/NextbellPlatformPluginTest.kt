@@ -3,9 +3,12 @@ package com.suhel.nextbell_platform
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Looper
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ScrollView
 import androidx.core.view.descendants
 import org.junit.Assert.*
 import org.junit.Before
@@ -68,6 +71,49 @@ class NextbellPlatformPluginTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
+    @Test
+    @Config(qualifiers = "w320dp-h560dp-port-mdpi")
+    fun longReminderScrollsWithoutMovingOrClippingAlarmButtons() {
+        val store = AlarmStore(context)
+        store.schedule(alarm("first").copy(title = "Quarterly planning meeting\n".repeat(20)))
+        store.schedule(alarm("second"))
+
+        store.activate("first")
+        store.activate("second")
+
+        val screen = Robolectric.buildActivity(AlarmActivity::class.java).setup().get()
+        val content = screen.findViewById<ViewGroup>(android.R.id.content)
+        fun exact(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
+
+        content.measure(exact(320), exact(560))
+        content.layout(0, 0, 320, 560)
+
+        val buttons = content.descendants.filterIsInstance<Button>().toList()
+        fun bounds() = buttons.associate { button ->
+            val rect = Rect(0, 0, button.width, button.height)
+            content.offsetDescendantRectToMyCoords(button, rect)
+            button.text.toString() to rect
+        }
+
+        val before = bounds()
+        val snooze = before.getValue("Snooze for 5 min")
+        val dismiss = before.getValue("Dismiss this alarm")
+
+        assertTrue(snooze.height() >= 80 && dismiss.height() >= 80)
+        assertTrue(dismiss.top - snooze.bottom >= 16)
+        assertTrue(before.getValue("Dismiss all").bottom < snooze.top)
+        assertTrue(before.values.all { Rect(0, 0, 320, 560).contains(it) })
+
+        val details = content.descendants.filterIsInstance<ScrollView>().single()
+        details.scrollTo(0, 200)
+        assertTrue(details.scrollY > 0)
+        assertEquals(before, bounds())
+
+        screen.tap("Snooze for 5 min")
+        assertEquals(listOf("second"), store.active())
+        assertEquals("first", store.all().single { it.parentId != null }.parentId)
+    }
+
     @Test fun fullScreenDismissIgnoresStaleIntentAndStopsServiceImmediately() {
         val store = AlarmStore(context)
         store.schedule(alarm("now"))
@@ -101,6 +147,9 @@ class NextbellPlatformPluginTest {
 
         val screen = Robolectric.buildActivity(AlarmActivity::class.java).setup().get()
         AlarmStore(context).activate("second")
+        val arrival = shadowOf(service.get()).lastForegroundNotification
+        assertEquals(0, arrival.flags and Notification.FLAG_ONLY_ALERT_ONCE)
+
         screen.tap("Dismiss this alarm")
 
         assertFalse(screen.isFinishing)
@@ -108,6 +157,7 @@ class NextbellPlatformPluginTest {
         val notification = shadowOf(service.get()).lastForegroundNotification
 
         assertEquals("Another meeting", notification.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
         notification.actions.last().actionIntent.send()
         shadowOf(Looper.getMainLooper()).idle()
 

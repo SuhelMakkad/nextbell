@@ -1,8 +1,6 @@
 package com.suhel.nextbell_platform
 
-import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.animation.StateListAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.res.ColorStateList
@@ -10,21 +8,30 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.graphics.text.LineBreaker
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.format.DateFormat
+import android.text.style.RelativeSizeSpan
+import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import kotlin.math.roundToInt
 
 /** Presentation and actions stay native, including before a Flutter engine starts. */
@@ -32,14 +39,16 @@ class AlarmActivity : Activity() {
     private val store by lazy { AlarmStore(this) }
     private var stopObserving: (() -> Unit)? = null
     private var bellMotion: ObjectAnimator? = null
+
     private val manrope by lazy {
-        // Read the app's bundled font directly; this does not start Flutter.
+        // Read the app's bundled font directly without starting Flutter.
         runCatching { Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/Manrope.ttf") }
             .getOrElse { Typeface.create("sans-serif", Typeface.NORMAL) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         if (Build.VERSION.SDK_INT >= 27) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
@@ -47,6 +56,7 @@ class AlarmActivity : Activity() {
             @Suppress("DEPRECATION")
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
+
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -64,64 +74,248 @@ class AlarmActivity : Activity() {
     override fun onStop() {
         stopObserving?.invoke()
         stopObserving = null
+        bellMotion?.cancel()
         super.onStop()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).roundToInt()
-    private fun color(id: Int) = getColor(id)
-    private fun shape(fill: Int, radius: Int, stroke: Int? = null) = GradientDrawable().apply {
-        setColor(fill)
-        cornerRadius = dp(radius).toFloat()
-        stroke?.let { setStroke(dp(1), it) }
-    }
 
-    private fun label(value: String, size: Float, textColor: Int, weight: Int = 400) = TextView(this).apply {
-        text = value
+    private fun TextView.style(size: Float, color: Int, weight: Int) {
         textSize = size
-        setTextColor(textColor)
+        setTextColor(getColor(color))
+
         gravity = Gravity.CENTER
         includeFontPadding = false
+        if (Build.VERSION.SDK_INT >= 29) breakStrategy = LineBreaker.BREAK_STRATEGY_BALANCED
+
         typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(manrope, weight, false)
             else Typeface.create(manrope, if (weight >= 600) Typeface.BOLD else Typeface.NORMAL)
         fontVariationSettings = "'wght' $weight"
-        setLineSpacing(dp(3).toFloat(), 1f)
     }
 
-    private fun actionButton(value: String, primary: Boolean, action: () -> Unit) = Button(this).apply {
+    private fun label(value: String, size: Float, color: Int, weight: Int) = TextView(this).apply {
         text = value
-        isAllCaps = false
-        textSize = 16f
-        typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(manrope, 600, false)
-            else Typeface.create(manrope, Typeface.BOLD)
-        fontVariationSettings = "'wght' 600"
-        setTextColor(color(if (primary) R.color.nextbell_alarm_surface else R.color.nextbell_alarm_ink))
-        minHeight = dp(56)
-        minimumHeight = dp(56)
-        setPadding(dp(20), dp(16), dp(20), dp(16))
-        backgroundTintList = null
-        background = RippleDrawable(
-            ColorStateList.valueOf(Color.argb(35, 255, 255, 255)),
-            shape(
-                color(if (primary) R.color.nextbell_alarm_periwinkle else R.color.nextbell_alarm_card),
-                18,
-                if (primary) null else color(R.color.nextbell_alarm_outline),
-            ),
-            shape(Color.WHITE, 18),
-        )
-        elevation = 0f
-        val target = this
-        // The system's Remove animations preference also disables press movement.
-        stateListAnimator = if (ValueAnimator.areAnimatorsEnabled()) StateListAnimator().apply {
-            fun scale(to: Float) = AnimatorSet().apply {
-                playTogether(ObjectAnimator.ofFloat(target, View.SCALE_X, to),
-                    ObjectAnimator.ofFloat(target, View.SCALE_Y, to))
-                duration = 150
-                interpolator = DecelerateInterpolator()
+        style(size, color, weight)
+        setLineSpacing(dp(2).toFloat(), 1f)
+    }
+
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+    }
+
+    private fun LinearLayout.add(view: View, gap: Int = 0, width: Int = MATCH_PARENT) {
+        addView(view, LinearLayout.LayoutParams(width, WRAP_CONTENT).apply { topMargin = dp(gap) })
+    }
+
+    private fun clock() = TextClock(this).apply {
+        val locale = resources.configuration.locales[0]
+        val pattern = DateFormat.getBestDateTimePattern(locale, "hm")
+
+        format12Hour = SpannableString(pattern).apply {
+            val marker = pattern.indexOf('a')
+            if (marker >= 0) setSpan(RelativeSizeSpan(.42f), marker, marker + 1, 0)
+        }
+        format24Hour = DateFormat.getBestDateTimePattern(locale, "Hm")
+
+        setPadding(dp(12), dp(8), dp(12), dp(4))
+        style(76f, R.color.nextbell_alarm_ink, 650)
+        letterSpacing = -.045f
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(28, 76, 2, TypedValue.COMPLEX_UNIT_DIP)
+    }
+
+    private fun brand(): View {
+        val bell = ImageView(this).apply {
+            setImageResource(R.drawable.nextbell_alarm_bell)
+            setColorFilter(getColor(R.color.nextbell_alarm_apricot))
+            rotation = -10f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        val brand = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(20), 0, dp(8))
+            addView(bell, LinearLayout.LayoutParams(dp(25), dp(25)).apply { marginEnd = dp(6) })
+            addView(label(getString(R.string.nextbell_alarm_brand), 19f, R.color.nextbell_alarm_ink, 750))
+        }
+
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            bellMotion = ObjectAnimator.ofFloat(bell, View.ROTATION, -10f, 12f, -16f, -10f).apply {
+                duration = 400
+                start()
             }
-            addState(intArrayOf(android.R.attr.state_pressed), scale(.98f))
-            addState(intArrayOf(), scale(1f))
-        } else null
-        setOnClickListener { action() }
+        }
+
+        return brand
+    }
+
+    private fun reminder(alarms: List<NativeAlarm>): View {
+        val alarm = alarms.first()
+        val compact = resources.configuration.screenWidthDp < 360 || resources.configuration.fontScale >= 1.5f
+
+        return column().apply {
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+
+            if (alarms.size > 1) {
+                val count = getString(R.string.nextbell_alarm_count, alarms.size)
+                add(label(count, 16f, R.color.nextbell_alarm_apricot, 700))
+            }
+
+            add(label(alarm.title, if (compact) 28f else 36f, R.color.nextbell_alarm_ink, 700).apply {
+                letterSpacing = -.02f
+                ViewCompat.setAccessibilityHeading(this, true)
+            }, if (alarms.size > 1) 8 else 0)
+
+            if (alarm.subtitle.isNotBlank()) {
+                add(label(alarm.subtitle, 17f, R.color.nextbell_alarm_muted, 500), 10)
+            }
+
+            if (alarms.size > 1) {
+                val others = alarms.drop(1).joinToString(" · ") { it.title }
+                val summary = getString(R.string.nextbell_alarm_others, others)
+                add(label(summary, 15f, R.color.nextbell_alarm_muted, 500), 16)
+            }
+        }
+    }
+
+    private fun details(alarms: List<NativeAlarm>): View {
+        val logo = brand()
+        val time = clock()
+        val date = TextClock(this).apply {
+            val pattern = DateFormat.getBestDateTimePattern(resources.configuration.locales[0], "EEEEMMMMd")
+            format12Hour = pattern
+            format24Hour = pattern
+
+            style(17f, R.color.nextbell_alarm_date, 600)
+            setPadding(dp(16), 0, dp(16), dp(12))
+        }
+
+        val colors = intArrayOf(getColor(R.color.nextbell_alarm_surface), getColor(R.color.nextbell_alarm_sky))
+        val sky = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors)
+        val header = column().apply {
+            add(logo)
+            add(time)
+            add(date)
+        }
+
+        val harbour = ImageView(this).apply {
+            setImageResource(R.drawable.nextbell_alarm_harbour)
+            adjustViewBounds = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        val info = reminder(alarms)
+        val content = column().apply {
+            add(header)
+            add(harbour)
+            addView(info, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
+        }
+
+        val scroll = object : ScrollView(this) {
+            init {
+                isFillViewport = true
+                addView(content)
+            }
+
+            // Let the title and any other ringing alarms take priority over the scenery.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                fun heightOf(view: View): Int {
+                    view.measure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    return view.measuredHeight
+                }
+
+                val room = MeasureSpec.getSize(heightMeasureSpec) - heightOf(info)
+                val afterClock = room - heightOf(time)
+                val afterScene = afterClock - heightOf(harbour)
+
+                time.isVisible = afterClock >= 0
+                harbour.isVisible = afterScene >= 0
+                header.background = if (harbour.isVisible) sky else null
+
+                val remaining = if (harbour.isVisible) afterScene else afterClock
+                logo.isVisible = remaining >= heightOf(logo) + heightOf(date)
+                date.isVisible = logo.isVisible
+
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }
+
+        if (alarms.size == 1) return scroll
+
+        // Keep the group action reachable without moving either single-alarm button.
+        return column().apply {
+            setPadding(0, 0, 0, dp(16))
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+            add(actionButton(R.string.nextbell_alarm_dismiss_all) {
+                store.dismiss(alarms.map { it.id })
+            }, 8, WRAP_CONTENT)
+        }
+    }
+
+    private fun actionButton(label: Int, vararg args: Any, action: () -> Unit) = Button(this).apply {
+        val snooze = label == R.string.nextbell_alarm_snooze
+        val dismissAll = label == R.string.nextbell_alarm_dismiss_all
+        val compact = resources.configuration.screenHeightDp < 480
+
+        val ink = if (snooze) R.color.nextbell_alarm_surface else R.color.nextbell_alarm_ink
+        val fill = if (snooze) R.color.nextbell_alarm_periwinkle else R.color.nextbell_alarm_card
+
+        text = getString(label, *args)
+        isAllCaps = false
+        style(if (dismissAll) 16f else 20f, ink, 700)
+
+        minHeight = dp(if (dismissAll) 56 else 80)
+        minimumHeight = minHeight
+
+        if (!dismissAll && resources.configuration.fontScale < 1.5f) {
+            val icon = if (snooze) R.drawable.nextbell_alarm_snooze else R.drawable.nextbell_alarm_dismiss
+            setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
+            compoundDrawableTintList = ColorStateList.valueOf(getColor(ink))
+            compoundDrawablePadding = dp(8)
+
+            // Balance the start icon so the label stays centered over the entire tap target.
+            val inset = dp(if (compact || resources.configuration.screenWidthDp < 360) 12 else 22)
+            val iconWidth = compoundDrawablesRelative[0].intrinsicWidth + compoundDrawablePadding
+            setPaddingRelative(inset, dp(12), inset + iconWidth, dp(12))
+        } else {
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+
+        if (compact && !dismissAll) {
+            maxLines = 2
+            setAutoSizeTextTypeUniformWithConfiguration(14, 20, 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+
+        val shape = GradientDrawable().apply {
+            setColor(getColor(fill))
+            cornerRadius = dp(28).toFloat()
+            if (!snooze) setStroke(dp(1), getColor(R.color.nextbell_alarm_outline))
+        }
+
+        stateListAnimator = null
+        elevation = 0f
+        backgroundTintList = null
+        background = RippleDrawable(ColorStateList.valueOf(Color.argb(45, 255, 255, 255)), shape, null)
+
+        setOnClickListener {
+            performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            action()
+        }
+    }
+
+    private fun controls(alarm: NativeAlarm, multiple: Boolean) = column().apply {
+        add(actionButton(R.string.nextbell_alarm_snooze, alarm.snoozeMinutes) {
+            runCatching { store.snooze(alarm.id) }.onFailure {
+                Toast.makeText(this@AlarmActivity, R.string.nextbell_alarm_access_error, Toast.LENGTH_LONG).show()
+            }
+        })
+
+        val dismiss = if (multiple) R.string.nextbell_alarm_dismiss_one else R.string.nextbell_alarm_dismiss
+        add(actionButton(dismiss) {
+            store.dismiss(listOf(alarm.id))
+        }, 16)
     }
 
     private fun render() {
@@ -133,87 +327,35 @@ class AlarmActivity : Activity() {
             return
         }
 
-        val alarm = alarms.first()
-        val multiple = alarms.size > 1
+        val config = resources.configuration
+        val sideBySide = config.screenWidthDp > config.screenHeightDp && config.screenWidthDp >= 480
 
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        fun add(view: View, gap: Int) {
-            content.addView(view, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(gap) })
-        }
-        add(label("nextbell", 22f, color(R.color.nextbell_alarm_ink), 800), 36)
-        val bell = ImageView(this).apply {
-            setImageResource(R.drawable.nextbell_alarm_bell)
-            setColorFilter(color(R.color.nextbell_alarm_apricot))
-            setPadding(dp(23), dp(23), dp(23), dp(23))
-            background = shape(color(R.color.nextbell_indigo), 32)
-            rotation = -7f
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        content.addView(bell, LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(28) })
-        val heading = if (multiple) getString(R.string.nextbell_alarm_count, alarms.size)
-            else getString(R.string.nextbell_alarm_heading)
-        add(label(heading, 15f, color(R.color.nextbell_alarm_apricot), 700), 12)
-        add(label(alarm.title, 34f, color(R.color.nextbell_alarm_ink), 700).apply {
-            ViewCompat.setAccessibilityHeading(this, true)
-        }, 16)
-        add(label(alarm.subtitle, 15f, color(R.color.nextbell_alarm_muted)), 36)
+        // Keep both single-alarm actions outside the scrolling area, even with very long titles.
+        val screen = column().apply {
+            if (sideBySide) orientation = LinearLayout.HORIZONTAL
+            val flexible = if (sideBySide) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f)
+                else LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)
+            addView(details(alarms), flexible)
 
-        add(actionButton(getString(R.string.nextbell_alarm_snooze, alarm.snoozeMinutes), true) {
-            runCatching { store.snooze(alarm.id) }.onFailure {
-                Toast.makeText(this, R.string.nextbell_alarm_access_error, Toast.LENGTH_LONG).show()
+            val buttons = controls(alarms.first(), alarms.size > 1)
+            val width = if (sideBySide) config.screenWidthDp / 2 else config.screenWidthDp
+            val bottom = when {
+                sideBySide -> 12
+                config.screenHeightDp < 720 -> 20
+                else -> 40
             }
-        }, 12)
 
-        val dismiss = if (multiple) R.string.nextbell_alarm_dismiss_one else R.string.nextbell_alarm_dismiss
-        add(actionButton(getString(dismiss), false) { store.dismiss(listOf(alarm.id)) }, 12)
-
-        if (multiple) {
-            add(actionButton(getString(R.string.nextbell_alarm_dismiss_all), false) {
-                store.dismiss(alarms.map { it.id })
-            }, 20)
-
-            val others = alarms.drop(1).joinToString(" · ") { it.title }
-            add(label(getString(R.string.nextbell_alarm_others, others), 15f, color(R.color.nextbell_alarm_muted)), 0)
-        } else {
-            add(label(getString(R.string.nextbell_alarm_dismiss_hint), 12f, color(R.color.nextbell_alarm_muted)), 0)
+            add(buttons, width = if (width > 520 || sideBySide) dp(width.coerceAtMost(520)) else MATCH_PARENT)
+            buttons.setPadding(dp(20), dp(12), dp(20), dp(bottom))
         }
 
-        val viewport = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            // A readable width on tablets, with natural wrapping at large text sizes.
-            val width = dp((resources.configuration.screenWidthDp - 48).coerceIn(1, 480))
-            addView(content, LinearLayout.LayoutParams(width, LinearLayout.LayoutParams.WRAP_CONTENT))
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            setBackgroundColor(color(R.color.nextbell_alarm_surface))
-            addView(viewport)
-        }
-        ViewCompat.setOnApplyWindowInsetsListener(scroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(screen) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            view.setPadding(bars.left, bars.top + dp(24), bars.right, bars.bottom + dp(24))
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        setContentView(scroll)
-        ViewCompat.requestApplyInsets(scroll)
-        // One short bell gesture. Audio and buttons never wait for animation.
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            bellMotion = ObjectAnimator.ofFloat(bell, View.ROTATION, -7f, 5f, -11f, -7f).apply {
-                duration = 400
-                start()
-            }
-        }
-    }
 
-    override fun onDestroy() {
-        bellMotion?.cancel()
-        super.onDestroy()
+        setContentView(screen)
+        ViewCompat.requestApplyInsets(screen)
     }
 }

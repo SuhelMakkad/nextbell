@@ -1,12 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nextbell_alarm_heading">Reminder</string>
+    <string name="nextbell_alarm_brand" translatable="false">nextbell</string>
     <string name="nextbell_alarm_snooze">Snooze for %1$d min</string>
     <string name="nextbell_alarm_dismiss">Dismiss</string>
     <string name="nextbell_alarm_count">%1$d alarms ringing</string>
     <string name="nextbell_alarm_others">Also ringing · %1$s</string>
     <string name="nextbell_alarm_dismiss_one">Dismiss this alarm</string>
     <string name="nextbell_alarm_dismiss_all">Dismiss all</string>
-    <string name="nextbell_alarm_dismiss_hint">Dismiss stops this reminder.</string>
     <string name="nextbell_alarm_access_error">Check alarm access in Settings</string>
 </resources>

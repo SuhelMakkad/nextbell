@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A still night view of the agenda's harbour, available before Flutter starts. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="175dp" android:height="90dp"
+    android:viewportWidth="420" android:viewportHeight="216">
+
+    <path android:pathData="M0,0H420V142H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startY="0" android:endY="142">
+                <item android:offset="0" android:color="@color/nextbell_alarm_sky" />
+                <item android:offset="0.44" android:color="#514D9C" />
+                <item android:offset="0.78" android:color="#AD8ACA" />
+                <item android:offset="1" android:color="#FFC59E" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Moonlight, stars and wisps of cloud -->
+    <path android:pathData="M0,0H245V142H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="119" android:centerY="84"
+                android:gradientRadius="84" android:startColor="#C8FFE5C2" android:endColor="#00FFE5C2" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFF0CF" android:pathData="M98,84a21,21 0,1 1,42 0a21,21 0,1 1,-42 0" />
+    <path android:strokeColor="#9DE9E7FF" android:strokeWidth="1.6" android:strokeLineCap="round"
+        android:pathData="M17,27h0.1M45,58h0.1M74,11h0.1M116,28h0.1M141,43h0.1M159,13h0.1M201,34h0.1M228,15h0.1M268,49h0.1M282,24h0.1M353,12h0.1M375,43h0.1M405,24h0.1" />
+    <path android:fillColor="#FFEECC"
+        android:pathData="M59,24l1,4 3,1 -3,1 -1,4 -1,-4 -3,-1 3,-1ZM244,50l0.9,3 2.6,0.9 -2.6,0.9 -0.9,3 -0.9,-3 -2.6,-0.9 2.6,-0.9ZM354,46l1,4 3,1 -3,1 -1,4 -1,-4 -3,-1 3,-1Z" />
+    <path android:fillColor="#37FFF1EA"
+        android:pathData="M0,74L43,70 60,72 69,71 96,74ZM68,96L120,92 141,94 155,93 179,96ZM219,86L269,83 288,84 311,82 344,86ZM343,66L388,63 404,64 420,62V66Z" />
+    <path android:fillColor="#353572"
+        android:pathData="M178,70q5,-2 8,2q3,-6 10,-5q-6,1 -10,8q-3,-4 -8,-5ZM198,57q4,-1 7,2q2,-5 8,-4q-5,1 -8,7q-3,-4 -7,-5ZM214,73q3,-1 5,1q2,-4 6,-3q-4,1 -6,5q-2,-2 -5,-3Z" />
+
+    <!-- Distant hills and reflections -->
+    <path android:fillColor="#8273B2"
+        android:pathData="M0,85L21,92 37,89 81,115 93,112 151,136 172,129 181,131 238,99 261,113 296,90 336,107 380,90 420,80V143H0Z" />
+    <path android:fillColor="#585497"
+        android:pathData="M0,90L52,117 65,115 119,142H0ZM155,143L210,129 242,112 257,118 309,100 351,123 420,85V143Z" />
+    <path android:fillColor="#393972"
+        android:pathData="M0,103L49,124 57,123 96,142H0ZM188,142L259,128 304,106 335,118 420,77V143Z" />
+    <path android:pathData="M0,141H420V216H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startY="141" android:endY="216">
+                <item android:offset="0" android:color="#8884C8" />
+                <item android:offset="0.42" android:color="#353773" />
+                <item android:offset="1" android:color="@color/nextbell_alarm_surface" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:strokeColor="#88C8C8FC" android:strokeLineCap="round" android:strokeWidth="1"
+        android:pathData="M10,145h39M65,144h21M146,144h19M213,145h38M50,148h15M77,151h8M148,153h14M224,150h40M26,154h19M59,160h24M139,163h9M206,162h27M159,170h28M70,176h14M43,163h6M11,165h19" />
+    <path android:strokeColor="#FFDBA8" android:strokeLineCap="round" android:strokeWidth="1.5"
+        android:pathData="M102,142h36M109,145h18M93,148h28M126,148h9M114,152h15M105,155h15M116,159h10M101,162h11M118,166h5M109,172h7" />
+
+    <!-- Sailboat -->
+    <path android:fillColor="#242454" android:pathData="M171,155L201,154 194,159H177Z" />
+    <path android:fillColor="#FFF1CE" android:pathData="M186,122V152H173Z" />
+    <path android:fillColor="#FFBD89" android:pathData="M188,129L199,152H188Z" />
+    <path android:fillColor="#BDADDD" android:pathData="M180,161H196V162H180ZM183,164H191V165H183Z" />
+
+    <!-- Hillside, belfry and tiled roofs -->
+    <path android:fillColor="#28285E"
+        android:pathData="M219,164L266,138 294,128 355,121 420,99V190H219ZM289,143Q276,67 289,78Q300,88 289,143ZM371,130Q358,64 370,72Q382,84 371,130ZM383,127Q375,54 385,62Q395,76 383,127Z" />
+    <path android:fillColor="#BCB3E6" android:pathData="M307,70H335V135H307Z" />
+    <path android:fillColor="#5B508A" android:pathData="M335,70H345V135H335ZM316,122V105A5,5 0,0 1,326 105V122Z" />
+    <path android:fillColor="#202051" android:pathData="M304,88H348V92H304ZM311,86V73A10,10 0,0 1,331 73V86ZM338,86V73Q341,58 343,73V86Z" />
+    <path android:fillColor="#FFDB93" android:pathData="M314,82Q316,81 316,76A5,5 0,0 1,326 76Q326,81 328,82ZM319,83a2,2 0,0 0,4 0ZM319,113V106A2,2 0,0 1,323 106V113Z" />
+    <path android:fillColor="#E57577" android:pathData="M302,62L324,27 339,62Z" />
+    <path android:fillColor="#35295F" android:pathData="M324,27L350,62H335ZM303,61H349V65H303ZM323,22H325V30H323Z" />
+    <path android:fillColor="#FFE4A8" android:pathData="M322,22a2,2 0,1 1,4 0a2,2 0,1 1,-4 0" />
+    <path android:fillColor="#ADA4D9" android:pathData="M271,131h17v14h-17ZM294,124h15v16h-15ZM346,115h16v18h-16ZM322,138h16v12h-16Z" />
+    <path android:fillColor="#433975" android:pathData="M288,131h15v14h-15ZM309,124h18v16h-18ZM362,115h21v18h-21ZM338,138h18v12h-18Z" />
+    <path android:fillColor="#D7646C" android:pathData="M268,131l10,-9h18l10,9ZM291,124l10,-10h19l10,10ZM343,115l10,-10h21l12,10ZM319,138l10,-9h19l11,9Z" />
+    <path android:fillColor="#FFE29B" android:pathData="M277,135h4v5h-4ZM292,135h3v4h-3ZM301,129h3v5h-3ZM313,128h3v4h-3ZM320,128h3v4h-3ZM352,120h4v5h-4ZM366,119h3v4h-3ZM374,119h3v4h-3ZM329,141h3v4h-3Z" />
+
+    <!-- Foreground shore fades into the alarm surface. -->
+    <path android:pathData="M0,142Q29,146 60,170Q136,204 237,163L260,151Q303,150 317,138Q369,136 420,91V216H0ZM248,161Q239,116 248,124Q256,131 248,161ZM259,159Q252,104 262,111Q268,126 259,159ZM392,134Q380,40 396,52Q412,79 392,134Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startY="130" android:endY="206"
+                android:startColor="#1A1B48" android:endColor="@color/nextbell_alarm_surface" />
+        </aapt:attr>
+    </path>
+</vector>

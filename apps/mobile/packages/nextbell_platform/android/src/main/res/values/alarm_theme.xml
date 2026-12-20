@@ -3,10 +3,12 @@
     <!-- Keep aligned with the Flutter AppColors and dark theme in app_theme.dart. -->
     <color name="nextbell_indigo">#514ACA</color>
     <color name="nextbell_alarm_surface">#101222</color>
-    <color name="nextbell_alarm_card">#1C1F34</color>
+    <color name="nextbell_alarm_sky">#24265B</color>
+    <color name="nextbell_alarm_date">#D7D7FB</color>
+    <color name="nextbell_alarm_card">#292C4D</color>
     <color name="nextbell_alarm_ink">#F5F5FF</color>
     <color name="nextbell_alarm_muted">#B0B3CD</color>
-    <color name="nextbell_alarm_outline">#626680</color>
+    <color name="nextbell_alarm_outline">#70749B</color>
     <color name="nextbell_alarm_apricot">#FFD49E</color>
     <color name="nextbell_alarm_periwinkle">#B7B4FF</color>
     <style name="NextbellAlarmTheme" parent="android:style/Theme.Material.NoActionBar">

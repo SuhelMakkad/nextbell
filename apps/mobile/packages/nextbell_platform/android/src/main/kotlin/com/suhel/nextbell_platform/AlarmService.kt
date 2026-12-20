@@ -93,6 +93,8 @@ class AlarmService : Service() {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(alarm.title)
             .setContentText(subtitle).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Advancing through already ringing alarms shouldn't put a banner over the controls.
+            .setOnlyAlertOnce(alarms.all { it.id in displayed })
             .setOngoing(true).setContentIntent(screen).setFullScreenIntent(screen, true)
             .addAction(0, "Snooze ${alarm.snoozeMinutes} min", action("snooze"))
             .addAction(0, getString(dismiss), action("dismiss"))
