@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 
 import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
@@ -25,24 +26,26 @@ class CalendarsScreen extends ConsumerWidget {
               ref.read(servicesProvider).sync.run,
               success: 'Calendar discovery refreshed.',
             ),
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
           ),
         ],
       ),
       body: state == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(24, 10, 24, 32),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 32),
               children: [
-                Text(
-                  'Bring your days together.',
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 10),
-                const Text(
-                  'Your calendars and the ones shared with you. Choose what appears here, and what deserves a bell.',
-                ),
-                const SizedBox(height: 20),
+                if (!state.settings.onboarded) ...[
+                  Text(
+                    'Choose your calendars',
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Show events in your agenda or add alarms as well. You can change these choices later.',
+                  ),
+                  const SizedBox(height: 20),
+                ],
                 if (state.alarmError != null)
                   Notice(
                     state.alarmError!,
@@ -52,57 +55,71 @@ class CalendarsScreen extends ConsumerWidget {
                   Notice(state.backgroundError!),
                 if (state.demo)
                   const Notice(
-                    'This is a demo. Explore the controls; no Google data or device alarms will change.',
+                    'Demo changes stay here. They won’t affect Google or your device alarms.',
                   ),
                 for (final account in state.accounts) ...[
-                  SectionHeading(
-                    account.name,
-                    trailing: PopupMenuButton<String>(
-                      tooltip: 'Account options',
-                      onSelected: (value) async {
-                        if (value == 'reconnect') {
-                          await perform(
-                            context,
-                            () => ref
-                                .read(servicesProvider)
-                                .connect(accountId: account.id),
-                          );
-                        }
-                        if (value == 'remove' &&
-                            context.mounted &&
-                            await confirm(
-                              context,
-                              'Remove this account?',
-                              'Its downloaded events, tasks, settings, and alarms will be removed from this phone. Google content stays unchanged.',
-                              action: 'Remove',
-                            )) {
-                          if (context.mounted) {
-                            await perform(
-                              context,
-                              () => ref
-                                  .read(servicesProvider)
-                                  .removeAccount(account.id),
-                            );
-                          }
-                        }
-                      },
-                      itemBuilder: (_) => const [
-                        PopupMenuItem(
-                          value: 'reconnect',
-                          child: Text('Reconnect Google'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Row(
+                      children: [
+                        AccountAvatar(account.name, radius: 22),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                account.name,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              Text(
+                                account.email,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
                         ),
-                        PopupMenuItem(
-                          value: 'remove',
-                          child: Text('Remove from Nextbell'),
+                        PopupMenuButton<String>(
+                          tooltip: 'Account options',
+                          onSelected: (value) async {
+                            if (value == 'reconnect') {
+                              await perform(
+                                context,
+                                () => ref
+                                    .read(servicesProvider)
+                                    .connect(accountId: account.id),
+                              );
+                            }
+                            if (value == 'remove' &&
+                                context.mounted &&
+                                await confirm(
+                                  context,
+                                  'Remove this account?',
+                                  'Its downloaded events, tasks, settings, and alarms will be removed from this phone. Google content stays unchanged.',
+                                  action: 'Remove',
+                                )) {
+                              if (context.mounted) {
+                                await perform(
+                                  context,
+                                  () => ref
+                                      .read(servicesProvider)
+                                      .removeAccount(account.id),
+                                );
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'reconnect',
+                              child: Text('Reconnect Google'),
+                            ),
+                            PopupMenuItem(
+                              value: 'remove',
+                              child: Text('Remove from Nextbell'),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      account.email,
-                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
                   if (account.error != null) ...[
@@ -113,6 +130,7 @@ class CalendarsScreen extends ConsumerWidget {
                     (s) => s.accountId == account.id,
                   ))
                     Padding(
+                      key: ValueKey(source.id),
                       padding: const EdgeInsets.only(bottom: 14),
                       child: _SourceCard(source: source, state: state),
                     ),
@@ -121,8 +139,8 @@ class CalendarsScreen extends ConsumerWidget {
                   )) ...[
                     const SizedBox(height: 10),
                     Text(
-                      'TASK LISTS',
-                      style: Theme.of(context).textTheme.labelSmall,
+                      'Task lists',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 8),
                     Card(
@@ -153,7 +171,7 @@ class CalendarsScreen extends ConsumerWidget {
                 AsyncButton(
                   label: 'Add a Google account',
                   outlined: true,
-                  icon: Icons.add_rounded,
+                  icon: PhosphorIconsRegular.plus,
                   onPressed: () => ref.read(servicesProvider).connect(),
                 ),
                 const SizedBox(height: 24),
@@ -168,7 +186,7 @@ class CalendarsScreen extends ConsumerWidget {
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: () => context.push('/alarm-settings'),
-                    child: const Text('Continue to alarm setup →'),
+                    child: const Text('Continue to alarm setup'),
                   ),
                 ],
               ],
@@ -188,8 +206,8 @@ class _SourceCard extends ConsumerStatefulWidget {
 class _SourceCardState extends ConsumerState<_SourceCard> {
   bool saving = false;
   int delight = 0;
-  Future<void> change(SourceMode? mode) async {
-    if (mode == null || mode == widget.source.mode || saving) return;
+  Future<void> change(SourceMode mode) async {
+    if (mode == widget.source.mode || saving) return;
     if (mode == SourceMode.alarm && widget.source.availabilityOnly) {
       if (!await confirm(
         context,
@@ -225,26 +243,28 @@ class _SourceCardState extends ConsumerState<_SourceCard> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: Color(s.color).withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Icon(
-                    s.availabilityOnly
-                        ? Icons.timelapse_rounded
-                        : Icons.calendar_month_rounded,
-                    color: Color(s.color),
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
+                Icon(PhosphorIconsFill.circle, color: Color(s.color), size: 14),
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    s.name,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          if (s.primary) 'Primary',
+                          if (s.primary && !widget.state.settings.onboarded)
+                            'Suggested',
+                          s.accessLabel,
+                          if (s.hidden) 'Hidden in Google',
+                        ].join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
                 if (saving)
@@ -254,51 +274,22 @@ class _SourceCardState extends ConsumerState<_SourceCard> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 else if (s.mode == SourceMode.alarm)
-                  BellDelight(
-                    trigger: delight,
-                    size: 20,
-                    color: AppColors.indigo,
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                Pill(s.accessLabel, color: Color(s.color)),
-                if (s.primary) const Pill('Primary'),
-                if (s.primary && !widget.state.settings.onboarded)
-                  const Pill('Suggested'),
-                if (s.hidden)
-                  const Pill(
-                    'Hidden in Google',
-                    icon: Icons.visibility_off_outlined,
-                  ),
+                  BellDelight(trigger: delight, size: 20),
               ],
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<SourceMode>(
-              key: ValueKey('${s.id}-${s.mode}'),
-              initialValue: s.mode,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'In Nextbell'),
-              items: const [
-                DropdownMenuItem(value: SourceMode.off, child: Text('Off')),
-                DropdownMenuItem(
-                  value: SourceMode.showOnly,
-                  child: Text('Show only'),
-                ),
-                DropdownMenuItem(
-                  value: SourceMode.alarm,
-                  child: Text('Show and alarm'),
-                ),
-              ],
+            ChoiceStrip(
+              value: s.mode,
+              items: const {
+                SourceMode.off: 'Off',
+                SourceMode.showOnly: 'Show only',
+                SourceMode.alarm: 'Show + ring',
+              },
               onChanged: saving || !s.available ? null : change,
             ),
             AnimatedSize(
               duration: Motion.duration(context, Motion.standard),
-              curve: Curves.easeOutCubic,
+              curve: Motion.smooth,
               child: s.mode == SourceMode.alarm
                   ? Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -310,7 +301,10 @@ class _SourceCardState extends ConsumerState<_SourceCard> {
                               ? 'App defaults · ${formatOffsets(widget.state.settings.minutes)}'
                               : formatOffsets(s.reminderMinutes!),
                         ),
-                        trailing: const Icon(Icons.tune_rounded, size: 20),
+                        trailing: const Icon(
+                          PhosphorIconsRegular.slidersHorizontal,
+                          size: 20,
+                        ),
                         onTap: () async {
                           final result = await showOffsetEditor(
                             context,
@@ -351,7 +345,7 @@ class _SourceCardState extends ConsumerState<_SourceCard> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  '${widget.state.alarms.where((a) => a.sourceIds.contains(s.id)).length} native alarms scheduled · See alarm settings for coverage and any limits.',
+                  '${widget.state.alarms.where((a) => a.sourceIds.contains(s.id)).length} alarms scheduled on this device.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -366,26 +360,28 @@ class _SourceCardState extends ConsumerState<_SourceCard> {
                   ),
                 ),
               ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () async {
-                  if (await confirm(
-                    context,
-                    'Reset ${s.name} reminders?',
-                    'Restore inherited defaults and remove this calendar’s series and occurrence overrides. Its visibility mode stays the same.',
-                  )) {
-                    if (context.mounted) {
-                      await perform(
-                        context,
-                        () => ref.read(servicesProvider).resetCalendar(s),
-                      );
+            if (s.reminderMinutes != null ||
+                widget.state.overrides.any((r) => r.sourceId == s.id))
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () async {
+                    if (await confirm(
+                      context,
+                      'Reset ${s.name} reminders?',
+                      'Restore inherited defaults and remove this calendar’s series and occurrence overrides. Its visibility mode stays the same.',
+                    )) {
+                      if (context.mounted) {
+                        await perform(
+                          context,
+                          () => ref.read(servicesProvider).resetCalendar(s),
+                        );
+                      }
                     }
-                  }
-                },
-                child: const Text('Reset calendar reminders'),
+                  },
+                  child: const Text('Reset calendar reminders'),
+                ),
               ),
-            ),
           ],
         ),
       ),

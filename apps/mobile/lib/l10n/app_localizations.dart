@@ -121,31 +121,25 @@ abstract class AppLocalizations {
   /// No description provided for @agendaHeadline.
   ///
   /// In en, this message translates to:
-  /// **'A little ahead.'**
+  /// **'Today’s schedule'**
   String get agendaHeadline;
-
-  /// No description provided for @agendaSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Your day, on your terms.'**
-  String get agendaSubtitle;
 
   /// No description provided for @tasksHeadline.
   ///
   /// In en, this message translates to:
-  /// **'Small things.\nMore headspace.'**
+  /// **'My tasks'**
   String get tasksHeadline;
 
   /// No description provided for @settingsHeadline.
   ///
   /// In en, this message translates to:
-  /// **'Make it yours.'**
+  /// **'Settings'**
   String get settingsHeadline;
 
   /// No description provided for @accountsAndCalendars.
   ///
   /// In en, this message translates to:
-  /// **'Accounts & Calendars'**
+  /// **'Accounts & calendars'**
   String get accountsAndCalendars;
 
   /// No description provided for @alarmsAndReminders.

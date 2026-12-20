@@ -25,13 +25,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('A little ahead.'), findsOneWidget);
+    expect(find.text('Today’s schedule'), findsOneWidget);
     await tester.tap(find.text('Tasks').last);
     await tester.pumpAndSettle();
-    expect(find.text('Small things.\nMore headspace.'), findsOneWidget);
+    expect(find.byTooltip('Choose task lists'), findsOneWidget);
     await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
-    expect(find.text('Make it yours.'), findsOneWidget);
+    expect(find.text('Appearance'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     await services.dispose();

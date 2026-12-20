@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nextbell_alarm_heading">A LITTLE AHEAD</string>
+    <string name="nextbell_alarm_heading">Reminder</string>
     <string name="nextbell_alarm_snooze">Snooze for %1$d min</string>
     <string name="nextbell_alarm_dismiss">Dismiss</string>
     <string name="nextbell_alarm_count">%1$d alarms ringing</string>

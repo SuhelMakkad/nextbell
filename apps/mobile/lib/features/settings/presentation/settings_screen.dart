@@ -1,110 +1,116 @@
-import '../../../l10n/app_localizations.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 
 import '../../../core/application/app_services.dart';
 import '../../../core/config/public_links.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../agenda/presentation/event_detail_screen.dart';
 import '../../reminders/presentation/alarm_pause.dart';
 import '../../reminders/presentation/offset_editor.dart';
-import '../../agenda/presentation/event_detail_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(snapshotProvider).value;
     if (state == null) return const Center(child: CircularProgressIndicator());
+
+    final theme = Theme.of(context);
+    final account = state.accounts.firstOrNull;
+    final count = state.sources.length;
+    final labels = AppLocalizations.of(context);
+    const arrow = Icon(PhosphorIconsRegular.caretRight, size: 18);
+
     return ListView(
       key: const PageStorageKey('settings'),
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       children: [
-        Text(
-          AppLocalizations.of(context).settingsHeadline,
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        const SizedBox(height: 10),
-        const Text('Your calendars. Your timing. Your kind of calm.'),
-        const SectionHeading('Connected to your day'),
-        Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.all(20),
-            leading: const Icon(
-              Icons.calendar_month_rounded,
-              color: AppColors.indigo,
-            ),
-            title: const Text('Accounts & calendars'),
-            subtitle: Text(
-              '${state.accounts.length} accounts · ${state.sources.length} calendars',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => context.push('/calendars'),
-          ),
-        ),
-        const SectionHeading('A rhythm that fits'),
+        Text(labels.settingsHeadline, style: theme.textTheme.headlineMedium),
+        const SizedBox(height: 24),
         Card(
           child: Column(
             children: [
+              if (account != null) ...[
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  leading: AccountAvatar(account.name, radius: 23),
+                  title: Text(account.name, style: theme.textTheme.titleLarge),
+                  subtitle: Text(account.email),
+                  onTap: () => context.push('/calendars'),
+                ),
+                const Divider(indent: 18, endIndent: 18),
+              ],
               ListTile(
-                leading: const Icon(Icons.notifications_active_outlined),
-                title: Text(AppLocalizations.of(context).alarmsAndReminders),
+                leading: const Icon(PhosphorIconsRegular.calendarDots),
+                title: Text(labels.accountsAndCalendars),
+                subtitle: Text(
+                  [
+                    if (state.accounts.length > 1)
+                      '${state.accounts.length} accounts',
+                    '$count ${count == 1 ? 'calendar' : 'calendars'}',
+                  ].join(' · '),
+                ),
+                trailing: arrow,
+                onTap: () => context.push('/calendars'),
+              ),
+              const Divider(indent: 56),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.bellRinging),
+                title: Text(labels.alarmsAndReminders),
                 subtitle: Text(
                   ref.watch(alarmPauseLabelProvider) ??
                       formatOffsets(state.settings.minutes),
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: arrow,
                 onTap: () => context.push('/alarm-settings'),
-              ),
-              const Divider(indent: 56),
-              ListTile(
-                leading: const Icon(Icons.palette_outlined),
-                title: const Text('Appearance'),
-                subtitle: const Text(
-                  'Animations follow your Reduce Motion setting',
-                ),
-                trailing: DropdownButton<String>(
-                  value: state.settings.theme,
-                  underline: const SizedBox(),
-                  items: const [
-                    DropdownMenuItem(value: 'system', child: Text('System')),
-                    DropdownMenuItem(value: 'light', child: Text('Light')),
-                    DropdownMenuItem(value: 'dark', child: Text('Dark')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      perform(
-                        context,
-                        () => ref
-                            .read(servicesProvider)
-                            .saveSettings(state.settings.copyWith(theme: v)),
-                      );
-                    }
-                  },
-                ),
               ),
             ],
           ),
         ),
-        const SectionHeading('Good to know'),
+        const SectionHeading('Appearance'),
+        ChoiceStrip(
+          value: state.settings.theme,
+          items: const {'system': 'System', 'light': 'Light', 'dark': 'Dark'},
+          onChanged: (theme) => perform(
+            context,
+            () => ref
+                .read(servicesProvider)
+                .saveSettings(state.settings.copyWith(theme: theme)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Animations follow your device’s Reduce Motion setting.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SectionHeading('About Nextbell'),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: const Icon(Icons.shield_outlined),
+                leading: const Icon(PhosphorIconsRegular.shieldCheck),
                 title: const Text('Privacy & how it works'),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: arrow,
                 onTap: () => context.push('/about'),
               ),
               const Divider(indent: 56),
               ListTile(
-                leading: const Icon(Icons.auto_awesome_outlined),
+                leading: Icon(
+                  state.demo
+                      ? PhosphorIconsRegular.signOut
+                      : PhosphorIconsRegular.compass,
+                ),
                 title: Text(state.demo ? 'Leave demo' : 'Explore the demo'),
                 subtitle: const Text('Sample data, no real alarms'),
-                trailing: const Icon(Icons.chevron_right_rounded),
+                trailing: arrow,
                 onTap: () {
                   ref.read(demoModeProvider.notifier).set(!state.demo);
                   context.go('/today');
@@ -113,16 +119,10 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ),
-        const SizedBox(height: 32),
+        const SizedBox(height: 30),
         const Center(child: BrandMark(size: 30)),
-        const SizedBox(height: 10),
-        Center(
-          child: Text(
-            'A little ahead of what’s next.\nVersion 1.0.0',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
+        const SizedBox(height: 8),
+        Center(child: Text('Version 1.0.0', style: theme.textTheme.bodySmall)),
       ],
     );
   }
@@ -150,31 +150,23 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
         title: Text(AppLocalizations.of(context).alarmsAndReminders),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         children: [
           Row(
             children: [
               Expanded(
                 child: Text(
-                  'Just the right\nheads-up.',
-                  style: Theme.of(context).textTheme.headlineLarge,
+                  'Alarm controls',
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
               ),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.indigo.withValues(alpha: .1),
-                ),
-                child: BellDelight(
-                  trigger: delight,
-                  size: 38,
-                  color: AppColors.indigo,
-                ),
-              ),
+              if (pause == null)
+                BellDelight(trigger: delight, size: 30)
+              else
+                const Icon(PhosphorIconsRegular.bellSlash, size: 30),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 18),
           AlarmControls(
             settings: state.settings,
             onChanged: service.saveSettings,
@@ -187,7 +179,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
                   contentPadding: const EdgeInsets.all(20),
                   title: const Text('Default reminders'),
                   subtitle: Text(formatOffsets(state.settings.minutes)),
-                  trailing: const Icon(Icons.tune_rounded),
+                  trailing: const Icon(PhosphorIconsRegular.slidersHorizontal),
                   onTap: () async {
                     final result = await showOffsetEditor(
                       context,
@@ -234,9 +226,9 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
           ),
           const SizedBox(height: 16),
           const Text(
-            'Calendar, series, and individual event settings can override these defaults. Changing a default updates future alarms that inherit it.',
+            'These times apply to future events unless you set reminders for a calendar, series or individual event.',
           ),
-          const SectionHeading('Ready when you are'),
+          const SectionHeading('Device permissions'),
           if (state.demo)
             const Notice(
               'Demo mode never schedules alarms. Leave the demo to test a real alarm.',
@@ -281,7 +273,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
             const SizedBox(height: 14),
             AsyncButton(
               label: 'Allow alarms',
-              icon: Icons.notifications_active_outlined,
+              icon: PhosphorIconsRegular.bellRinging,
               onPressed: () async {
                 await service.alarms.requestPermissions();
                 await service.alarms.reconcile();
@@ -292,7 +284,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
             AsyncButton(
               label: 'Test an alarm in 10 seconds',
               outlined: true,
-              icon: Icons.play_arrow_rounded,
+              icon: PhosphorIconsRegular.play,
               onPressed: pause != null
                   ? null
                   : () async {
@@ -328,7 +320,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
           AsyncButton(
             label: 'Check & repair schedules',
             outlined: true,
-            icon: Icons.refresh_rounded,
+            icon: PhosphorIconsRegular.arrowsClockwise,
             onPressed: service.alarms.reconcile,
           ),
           const SizedBox(height: 20),
@@ -353,7 +345,7 @@ class _AlarmSettingsScreenState extends ConsumerState<AlarmSettingsScreen> {
           if (!state.settings.onboarded) ...[
             const SizedBox(height: 20),
             AsyncButton(
-              label: 'Let’s meet the day →',
+              label: 'Finish setup',
               onPressed: () async {
                 await service.finishOnboarding();
                 if (context.mounted) context.go('/today');
@@ -376,7 +368,9 @@ class _PermissionRow extends StatelessWidget {
     title: Text(title),
     onTap: open,
     trailing: Icon(
-      allowed == true ? Icons.check_circle_rounded : Icons.open_in_new_rounded,
+      allowed == true
+          ? PhosphorIconsFill.checkCircle
+          : PhosphorIconsRegular.arrowSquareOut,
       color: allowed == true
           ? const Color(0xff299e84)
           : Theme.of(context).colorScheme.outline,
@@ -391,10 +385,10 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Privacy & how it works')),
     body: ListView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(20),
       children: [
         const BrandMark(),
-        const SectionHeading('Your time is personal.'),
+        const SectionHeading('Google access'),
         const Text(
           'Nextbell connects directly to Google to read the calendars and task lists you select. Completing a task updates it in Google. Calendar content, sharing, and Google reminder settings are never edited.',
         ),
@@ -411,11 +405,11 @@ class AboutScreen extends StatelessWidget {
             context,
             () => openExternal('https://myaccount.google.com/permissions'),
           ),
-          child: const Text('Manage Google access ↗'),
+          child: const Text('Manage Google access'),
         ),
         const SectionHeading('About reliability'),
         const Text(
-          'Native alarms can fire with the app closed or offline, subject to phone settings. Sync is a separate process: last-minute Google changes may arrive late while the app is closed. Open Nextbell regularly to refresh and check scheduling coverage. Android force-stop disables app work until you reopen it. AlarmKit controls the iPhone alarm experience.',
+          'Native alarms can fire with the app closed or offline, subject to phone settings. Last-minute Google changes may sync late while the app is closed. Open Nextbell regularly to refresh and check scheduling coverage. Android force-stop disables app work until you reopen it. AlarmKit controls the iPhone alarm experience.',
         ),
         const SizedBox(height: 24),
         const SectionHeading('Help & policies'),
@@ -423,7 +417,7 @@ class AboutScreen extends StatelessWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(link.key),
-            trailing: const Icon(Icons.open_in_new_rounded),
+            trailing: const Icon(PhosphorIconsRegular.arrowSquareOut),
             onTap: () => perform(context, () => openExternal(link.value)),
           ),
         TextButton(

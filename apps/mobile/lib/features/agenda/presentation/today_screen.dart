@@ -1,375 +1,459 @@
 import 'dart:async';
 
-import '../../../l10n/app_localizations.dart';
-
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 
 import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
+import '../../../core/widgets/harbour.dart';
+import '../../../l10n/app_localizations.dart';
 import '../../reminders/presentation/alarm_pause.dart';
 import '../../reminders/presentation/offset_editor.dart';
+import 'week_strip.dart';
+
+// The Today tab can return to the current day from any week.
+final agendaSelectionProvider =
+    NotifierProvider.autoDispose<AgendaSelection, DateTime?>(
+      AgendaSelection.new,
+    );
+
+class AgendaSelection extends Notifier<DateTime?> {
+  @override
+  DateTime? build() => null;
+
+  void select(DateTime date) {
+    state = DateUtils.isSameDay(date, DateTime.now()) ? null : date;
+  }
+}
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
+
   @override
   ConsumerState<TodayScreen> createState() => _TodayScreenState();
 }
 
+bool _onDay(AgendaEntry entry, DateTime date) {
+  if (entry is CalendarEvent && entry.allDay) {
+    final start = DateTime.parse(entry.allDayDate!);
+    final end = entry.endDate == null
+        ? shiftDay(start, 1)
+        : DateTime.parse(entry.endDate!);
+
+    return !date.isBefore(start) && date.isBefore(end);
+  }
+
+  return entry.start.isBefore(shiftDay(date, 1)) && entry.end.isAfter(date);
+}
+
 class _TodayScreenState extends ConsumerState<TodayScreen> {
-  int day = 0;
-  Timer? minuteTick;
+  late Timer minuteTick;
+
   @override
   void initState() {
     super.initState();
-    minuteTick = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (mounted) setState(() {});
+    scheduleNextMinute();
+  }
+
+  // Match the clock boundary even if the agenda opened partway through a minute.
+  void scheduleNextMinute() {
+    final now = DateTime.now();
+    final elapsed = Duration(
+      seconds: now.second,
+      milliseconds: now.millisecond,
+    );
+    minuteTick = Timer(const Duration(minutes: 1) - elapsed, () {
+      setState(() {});
+      scheduleNextMinute();
     });
   }
 
   @override
   void dispose() {
-    minuteTick?.cancel();
+    minuteTick.cancel();
     super.dispose();
   }
 
+  void select(DateTime date) =>
+      ref.read(agendaSelectionProvider.notifier).select(date);
+
+  Future<void> pickDay(DateTime today, DateTime selected) async {
+    final chosen = await showDatePicker(
+      context: context,
+      initialDate: selected,
+      firstDate: shiftDay(today, WeekStrip.firstDay),
+      lastDate: shiftDay(today, WeekStrip.lastDay),
+    );
+
+    if (chosen != null && mounted) select(chosen);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final snapshot = ref.watch(snapshotProvider);
-    return snapshot.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, _) => const EmptyState(
-        title: 'Let’s try that again',
-        message: 'Restart Nextbell to reopen your local calendar.',
-      ),
-      data: (state) {
-        final now = DateTime.now();
-        final selected = DateTime(now.year, now.month, now.day + day);
-        final entries = state.entries.where((e) {
-          final source = state.source(e.sourceId);
-          if (source == null ||
-              !source.available ||
-              source.mode == SourceMode.off) {
-            return false;
-          }
-          if (e is CalendarEvent && e.allDay) {
-            final start = DateTime.parse(e.allDayDate!);
-            final end = DateTime.parse(
-              e.endDate ?? e.allDayDate!,
-            ).add(e.endDate == null ? const Duration(days: 1) : Duration.zero);
-            return !selected.isBefore(start) && selected.isBefore(end);
-          }
-          return e.start.toLocal().isBefore(
-                selected.add(const Duration(days: 1)),
-              ) &&
-              e.end.toLocal().isAfter(selected);
-        }).toList()..sort((a, b) => a.start.compareTo(b.start));
-        final upcoming =
-            state.entries
-                .where(
-                  (e) =>
-                      e.start.isAfter(now) &&
-                      !(e is CalendarEvent && (e.allDay || e.declined)) &&
-                      state.source(e.sourceId)?.mode != SourceMode.off &&
-                      (state.source(e.sourceId)?.available ?? false),
-                )
-                .toList()
-              ..sort((a, b) => a.start.compareTo(b.start));
-        return RefreshIndicator(
-          onRefresh: ref.read(servicesProvider).sync.run,
-          child: ListView(
-            key: const PageStorageKey('agenda'),
-            padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
+  Widget build(BuildContext context) => ref
+      .watch(snapshotProvider)
+      .when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => const EmptyState(
+          title: 'Couldn’t open your calendar',
+          message: 'Restart Nextbell to try again.',
+        ),
+        data: agenda,
+      );
+
+  Widget agenda(AppSnapshot state) {
+    final theme = Theme.of(context);
+    final now = DateTime.now();
+    final today = DateUtils.dateOnly(now);
+
+    final selection = ref.watch(agendaSelectionProvider);
+    final offset = dayDistance(today, selection ?? today);
+    final selected = offset < WeekStrip.firstDay || offset > WeekStrip.lastDay
+        ? today
+        : selection ?? today;
+    final isToday = selected == today;
+
+    final calendars = {
+      for (final s in state.sources)
+        if (s.available && s.mode != SourceMode.off) s.id,
+    };
+
+    final visible =
+        state.entries.where((e) => calendars.contains(e.sourceId)).toList()
+          ..sort((a, b) => a.start.compareTo(b.start));
+    final entries = visible.where((e) => _onDay(e, selected)).toList();
+
+    final next = visible
+        .where(
+          (e) =>
+              e.start.isAfter(now) &&
+              !(e is CalendarEvent && (e.allDay || e.declined)),
+        )
+        .firstOrNull;
+
+    return RefreshIndicator(
+      onRefresh: ref.read(servicesProvider).sync.run,
+      child: ListView(
+        key: const PageStorageKey('agenda'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  const BrandMark(),
-                  const Spacer(),
-                  IconButton(
-                    tooltip: 'Accounts & calendars',
-                    onPressed: () => context.push('/calendars'),
-                    icon: CircleAvatar(
-                      radius: 19,
-                      backgroundColor: AppColors.mint,
-                      child: Text(
-                        state.accounts.firstOrNull?.name.characters.firstOrNull
-                                ?.toUpperCase() ??
-                            'N',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xff356657),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 30),
-              Text(
-                DateFormat('EEEE, MMMM d').format(now).toUpperCase(),
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(letterSpacing: 1.4),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                AppLocalizations.of(context).agendaHeadline,
-                style: Theme.of(context).textTheme.headlineLarge,
-              ),
-              const SizedBox(height: 7),
-              Text(AppLocalizations.of(context).agendaSubtitle),
-              const SizedBox(height: 24),
-              if (state.demo) ...[
-                Notice(
-                  'Demo preview · Sample data. No alarms are scheduled.',
-                  icon: Icons.auto_awesome_outlined,
-                  onTap: () => ref.read(demoModeProvider.notifier).set(false),
-                ),
-                const SizedBox(height: 16),
-              ],
-              const AlarmPauseNotice(),
-              if (state.alarmError != null) ...[
-                Notice(
-                  state.alarmError!,
-                  onTap: () => context.push('/alarm-settings'),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (state.syncError != null) ...[
-                Notice(
-                  state.syncError!,
-                  onTap: () => context.push('/calendars'),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (upcoming.isNotEmpty)
-                Entrance(
-                  child: _NextCard(entry: upcoming.first, state: state),
-                )
-              else
-                Card(
-                  child: EmptyState(
-                    title: 'A little breathing room',
-                    message: 'Your next moment will appear here.',
-                    action: TextButton(
-                      onPressed: () => context.push('/calendars'),
-                      child: const Text('Choose calendars'),
-                    ),
-                  ),
-                ),
-              SectionHeading(
-                'On your calendar',
-                trailing: Text(
-                  '${entries.length} ${entries.length == 1 ? 'moment' : 'moments'}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Previous day',
-                    onPressed: day > -7 ? () => setState(() => day--) : null,
-                    icon: const Icon(Icons.chevron_left_rounded),
-                  ),
-                  Expanded(
-                    child: TextButton(
-                      onPressed: () => setState(() => day = 0),
-                      child: Text(
-                        day == 0
-                            ? 'Today'
-                            : DateFormat('EEE, MMM d').format(selected),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next day',
-                    onPressed: day < 89 ? () => setState(() => day++) : null,
-                    icon: const Icon(Icons.chevron_right_rounded),
-                  ),
-                ],
-              ),
-              if (entries.isEmpty)
-                const EmptyState(
-                  title: 'Nothing on the calendar',
-                  message: 'Room for whatever comes next.',
-                )
-              else
-                ...entries.indexed.map(
-                  (pair) => Padding(
-                    key: ValueKey(pair.$2.id),
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Entrance(
-                      key: ValueKey(pair.$2.id),
-                      index: pair.$1,
-                      child: AnimatedSize(
-                        duration: Motion.duration(context, Motion.standard),
-                        child: EventCard(entry: pair.$2, state: state),
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  hint: 'Choose a date',
+                  child: InkWell(
+                    onTap: () => pickDay(today, selected),
+                    borderRadius: BorderRadius.circular(12),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              DateFormat.yMMMM().format(selected),
+                              style: theme.textTheme.headlineMedium,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Icon(PhosphorIconsRegular.caretDown, size: 17),
+                        ],
                       ),
                     ),
                   ),
                 ),
-              const SizedBox(height: 18),
-              Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      state.syncing
-                          ? Icons.sync_rounded
-                          : Icons.cloud_done_outlined,
-                      size: 14,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        state.syncing
-                            ? 'Refreshing your day…'
-                            : state.lastSync == null
-                            ? 'Pull down to refresh'
-                            : 'Last synced ${DateFormat.jm().format(state.lastSync!.toLocal())}',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
+              ),
+              IconButton(
+                tooltip: 'Alarm settings',
+                onPressed: () => context.push('/alarm-settings'),
+                icon: Icon(
+                  state.settings.allowsAlarmAt(now)
+                      ? PhosphorIconsRegular.bell
+                      : PhosphorIconsRegular.bellSlash,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Accounts & calendars',
+                padding: EdgeInsets.zero,
+                onPressed: () => context.push('/calendars'),
+                icon: AccountAvatar(state.accounts.firstOrNull?.name ?? ''),
+              ),
+            ],
+          ),
+          const SizedBox(height: 17),
+          WeekStrip(
+            today: today,
+            selected: selected,
+            hasEvents: (day) => visible.any((e) => _onDay(e, day)),
+            onSelected: select,
+          ),
+          const SizedBox(height: 23),
+          const AlarmPauseNotice(),
+          for (final error in [state.alarmError, state.syncError])
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Notice(
+                  error,
+                  onTap: () => context.push(
+                    error == state.alarmError
+                        ? '/alarm-settings'
+                        : '/calendars',
+                  ),
+                ),
+              ),
+          AnimatedSize(
+            alignment: Alignment.topCenter,
+            duration: Motion.duration(context, Motion.standard),
+            curve: Motion.smooth,
+            child: isToday && next != null
+                ? _UpNext(entry: next, state: state, now: now)
+                : const SizedBox(width: double.infinity),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isToday
+                      ? AppLocalizations.of(context).agendaHeadline
+                      : DateFormat.MMMMEEEEd().format(selected),
+                  style: theme.textTheme.titleLarge,
+                ),
+              ),
+              if (!isToday)
+                TextButton(
+                  onPressed: () => select(today),
+                  child: const Text('Today'),
+                ),
+              IconButton(
+                tooltip: 'Search events',
+                icon: const Icon(
+                  PhosphorIconsRegular.magnifyingGlass,
+                  size: 21,
+                ),
+                onPressed: () async {
+                  final id = await showModalBottomSheet<String>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    sheetAnimationStyle: Motion.sheet(context),
+                    builder: (_) => _EventSearch(events: visible),
+                  );
+
+                  if (id != null && mounted) await context.push('/event/$id');
+                },
+              ),
+            ],
+          ),
+          if (entries.isEmpty)
+            EmptyState(
+              title: 'No events',
+              message: calendars.isEmpty
+                  ? 'Choose a calendar to see your events here.'
+                  : 'There’s nothing scheduled for this day.',
+              action: TextButton(
+                onPressed: () => context.push('/calendars'),
+                child: Text(
+                  calendars.isEmpty ? 'Choose calendars' : 'Manage calendars',
+                ),
+              ),
+            )
+          else
+            for (final (i, entry) in entries.indexed)
+              _TimelineRow(
+                key: ValueKey((selected, entry.id)),
+                entry: entry,
+                state: state,
+                index: i,
+                last: i == entries.length - 1,
+                highlight: next == entry,
+              ),
+          const SizedBox(height: 18),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                state.syncing
+                    ? PhosphorIconsRegular.arrowsClockwise
+                    : PhosphorIconsRegular.cloudCheck,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  state.syncing
+                      ? 'Refreshing…'
+                      : state.lastSync == null
+                      ? 'Pull down to refresh'
+                      : 'Synced at ${DateFormat.jm().format(state.lastSync!.toLocal())}',
+                  style: theme.textTheme.bodySmall,
                 ),
               ),
             ],
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }
 
-List<int> _enabledOffsets(
-  WidgetRef ref,
-  AgendaEntry entry,
-  AppSnapshot state,
-) => ref.read(servicesProvider).offsetsFor(entry, state).where((minutes) {
-  final time = entry.start.subtract(Duration(minutes: minutes));
-  return state.settings.allowsAlarmAt(time);
-}).toList();
+List<int> _enabledOffsets(WidgetRef ref, AgendaEntry entry, AppSnapshot state) {
+  if (entry is CalendarEvent && (entry.allDay || entry.declined)) return [];
 
-class _NextCard extends ConsumerWidget {
-  const _NextCard({required this.entry, required this.state});
+  return ref.read(servicesProvider).offsetsFor(entry, state).where((minutes) {
+    final time = entry.start.subtract(Duration(minutes: minutes));
+    return state.settings.allowsAlarmAt(time);
+  }).toList();
+}
+
+String _countdown(DateTime start, DateTime now) {
+  final minutes = (start.difference(now).inSeconds / 60).ceil();
+  final days = dayDistance(now, start);
+
+  if (days > 1) return DateFormat.MMMEd().format(start);
+  if (days == 1) return 'Tomorrow';
+  if (minutes < 1) return 'Starting now';
+  if (minutes < 60) return 'In $minutes min';
+
+  return 'In ${minutes ~/ 60}h${minutes % 60 == 0 ? '' : ' ${minutes % 60}m'}';
+}
+
+class _UpNext extends ConsumerWidget {
+  const _UpNext({required this.entry, required this.state, required this.now});
+
   final AgendaEntry entry;
   final AppSnapshot state;
+  final DateTime now;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final minutes = entry.start.difference(DateTime.now()).inMinutes;
+    final start = entry.start.toLocal();
+    final end = entry.end.toLocal();
     final offsets = _enabledOffsets(ref, entry, state);
-    return PressFeedback(
-      child: Material(
-        color: const Color(0xff282145),
-        borderRadius: BorderRadius.circular(28),
-        child: InkWell(
-          onTap: () => context.push('/event/${entry.id}'),
-          borderRadius: BorderRadius.circular(28),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .1),
-                        borderRadius: BorderRadius.circular(9),
-                      ),
-                      child: const Text(
-                        'NEXT UP',
-                        style: TextStyle(
-                          color: Color(0xffded8ff),
-                          fontSize: 10,
-                          letterSpacing: 1.3,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    const Icon(
-                      Icons.north_east_rounded,
-                      color: Color(0xffcfc6ff),
-                      size: 20,
-                    ),
-                  ],
+    final time = DateFormat.jm();
+
+    final endTime = DateUtils.isSameDay(start, end)
+        ? time.format(end)
+        : DateFormat.MMMd().add_jm().format(end);
+    final countdown = _countdown(start, now);
+    final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: PressFeedback(
+        child: Material(
+          clipBehavior: Clip.antiAlias,
+          borderRadius: BorderRadius.circular(24),
+          child: Stack(
+            children: [
+              Positioned.fill(child: Harbour(time: start)),
+              if (large)
+                const Positioned.fill(
+                  child: ColoredBox(color: Color(0xb824235f)),
                 ),
-                const SizedBox(height: 25),
-                Text(
-                  entry.title,
-                  style: const TextStyle(
-                    fontSize: 27,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.6,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  '${DateFormat.jm().format(entry.start.toLocal())}  ·  ${minutes < 60 ? 'in $minutes min' : 'in ${minutes ~/ 60}h ${minutes % 60}m'}',
-                  style: const TextStyle(
-                    color: Color(0xffc6bfdc),
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 23),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if (offsets.isEmpty)
-                      const Text(
-                        'Show only · no alarm',
-                        style: TextStyle(
-                          color: Color(0xffc6bfdc),
-                          fontSize: 12,
-                        ),
-                      )
-                    else
-                      ...offsets.map(
-                        (m) => Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .09),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: () => context.push('/event/${entry.id}'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(21),
+                    child: FractionallySizedBox(
+                      widthFactor: large ? 1 : .65,
+                      alignment: Alignment.centerLeft,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 7,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              const Icon(
-                                Icons.notifications_none_rounded,
-                                color: Color(0xffcfc6ff),
-                                size: 14,
+                              const Text(
+                                'Up next',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                offsetLabel(m),
-                                style: const TextStyle(
-                                  color: Color(0xffe4deff),
-                                  fontSize: 12,
+                              const Icon(
+                                PhosphorIconsFill.circle,
+                                color: AppColors.apricot,
+                                size: 4,
+                              ),
+                              AnimatedSwitcher(
+                                duration: Motion.duration(
+                                  context,
+                                  Motion.quick,
+                                ),
+                                child: Text(
+                                  countdown,
+                                  key: ValueKey(countdown),
+                                  style: const TextStyle(
+                                    color: AppColors.apricot,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
+                          const SizedBox(height: 16),
+                          Text(
+                            entry.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.headlineMedium!
+                                .copyWith(color: Colors.white),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            '${time.format(start)} – $endTime',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          Row(
+                            children: [
+                              Icon(
+                                offsets.isEmpty
+                                    ? PhosphorIconsRegular.bellSlash
+                                    : PhosphorIconsRegular.bellRinging,
+                                color: Colors.white,
+                                size: 17,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  formatOffsets(offsets),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -377,91 +461,220 @@ class _NextCard extends ConsumerWidget {
   }
 }
 
-class EventCard extends ConsumerWidget {
-  const EventCard({super.key, required this.entry, required this.state});
+class _TimelineRow extends ConsumerWidget {
+  const _TimelineRow({
+    super.key,
+    required this.entry,
+    required this.state,
+    required this.index,
+    required this.last,
+    required this.highlight,
+  });
+
   final AgendaEntry entry;
   final AppSnapshot state;
+  final int index;
+  final bool last, highlight;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final first = index == 0;
     final source = state.source(entry.sourceId)!;
+    final color = Color(source.color);
+    final start = entry.start.toLocal();
+
     final allDay = entry is CalendarEvent && (entry as CalendarEvent).allDay;
-    final reminder = _enabledOffsets(ref, entry, state);
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(24),
-        onTap: () => context.push('/event/${entry.id}'),
-        child: Padding(
-          padding: const EdgeInsets.all(17),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Container(
-                width: 4,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: Color(source.color),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-              ),
-              const SizedBox(width: 13),
-              SizedBox(
-                width: 55,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      allDay
-                          ? 'All day'
-                          : DateFormat('h:mm').format(entry.start.toLocal()),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    if (!allDay)
-                      Text(
-                        DateFormat('a').format(entry.start.toLocal()),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      source.name,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    if (entry is BusyBlock)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 5),
-                        child: Text(
-                          'Availability only',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Color(0xffa4773c),
+    final duration = entry.end.difference(entry.start).inMinutes;
+    final large = MediaQuery.textScalerOf(context).scale(16) > 21;
+    final hasAlarm = _enabledOffsets(ref, entry, state).isNotEmpty;
+
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (large)
+          Text(
+            allDay ? 'All day' : DateFormat.jm().format(start),
+            style: theme.textTheme.bodySmall,
+          ),
+        Text(entry.title, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(
+          [
+            if (entry is BusyBlock) 'Availability only' else source.name,
+            if (!allDay && duration > 0)
+              duration % 60 == 0 ? '${duration ~/ 60} hr' : '$duration min',
+            if (entry is CalendarEvent && (entry as CalendarEvent).declined)
+              'Declined',
+          ].join('  ·  '),
+          style: theme.textTheme.bodySmall,
+        ),
+      ],
+    );
+
+    final row = InkWell(
+      onTap: () => context.push('/event/${entry.id}'),
+      borderRadius: BorderRadius.circular(16),
+      child: Stack(
+        children: [
+          Positioned(
+            left: large ? 7 : 67,
+            top: first ? 28 : 0,
+            bottom: last ? null : 0,
+            height: last ? (first ? 0 : 28) : null,
+            width: 1.5,
+            child: ColoredBox(color: theme.colorScheme.outlineVariant),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (!large)
+                  SizedBox(
+                    width: 60,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          allDay ? 'All day' : DateFormat('h:mm').format(start),
+                          style: theme.textTheme.titleMedium!.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              if (reminder.isNotEmpty && !allDay)
-                Padding(
-                  padding: const EdgeInsets.only(left: 6),
-                  child: Icon(
-                    Icons.notifications_active_outlined,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
+                        if (!allDay)
+                          Text(
+                            DateFormat('a').format(start),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                      ],
+                    ),
+                  ),
+                Container(
+                  width: 16,
+                  height: 16,
+                  margin: const EdgeInsets.only(top: 4, right: 15),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    shape: BoxShape.circle,
+                    border: highlight
+                        ? Border.all(color: color, width: 1.5)
+                        : null,
+                  ),
+                  child: Center(
+                    child: Icon(
+                      PhosphorIconsFill.circle,
+                      color: color,
+                      size: 10,
+                    ),
                   ),
                 ),
-            ],
+                Expanded(child: details),
+                const SizedBox(width: 10),
+                Padding(
+                  padding: const EdgeInsets.only(top: 9, right: 8),
+                  child: Icon(
+                    hasAlarm
+                        ? PhosphorIconsRegular.bellRinging
+                        : PhosphorIconsRegular.bellSlash,
+                    semanticLabel: hasAlarm
+                        ? 'Reminders enabled'
+                        : 'No reminders',
+                    size: 20,
+                    color: hasAlarm
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.outline,
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
+      ),
+    );
+
+    if (index >= 5 || Motion.reduced(context)) return row;
+
+    return row
+        .animate()
+        .fadeIn(duration: Motion.standard)
+        .moveX(begin: 8, duration: Motion.standard, curve: Motion.smooth);
+  }
+}
+
+class _EventSearch extends StatefulWidget {
+  const _EventSearch({required this.events});
+
+  final List<AgendaEntry> events;
+
+  @override
+  State<_EventSearch> createState() => _EventSearchState();
+}
+
+class _EventSearchState extends State<_EventSearch> {
+  String query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.events
+        .where(
+          (e) =>
+              e.title.toLowerCase().contains(query) ||
+              (e is CalendarEvent &&
+                  (e.location?.toLowerCase().contains(query) ?? false)),
+        )
+        .toList();
+
+    return FractionallySizedBox(
+      heightFactor: .9,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          0,
+          16,
+          MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          children: [
+            TextField(
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Event or location',
+                prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                suffixIcon: IconButton(
+                  tooltip: 'Close search',
+                  icon: const Icon(PhosphorIconsRegular.x),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+              onChanged: (value) =>
+                  setState(() => query = value.trim().toLowerCase()),
+            ),
+            Expanded(
+              child: matches.isEmpty
+                  ? const Center(child: Text('No matching events'))
+                  : ListView.builder(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: matches.length,
+                      itemBuilder: (_, index) {
+                        final event = matches[index];
+                        final allDay = event is CalendarEvent && event.allDay;
+                        return ListTile(
+                          title: Text(event.title),
+                          subtitle: Text(
+                            allDay
+                                ? '${event.allDayDate} · All day'
+                                : DateFormat.MMMEd().add_jm().format(
+                                    event.start.toLocal(),
+                                  ),
+                          ),
+                          onTap: () => Navigator.pop(context, event.id),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );

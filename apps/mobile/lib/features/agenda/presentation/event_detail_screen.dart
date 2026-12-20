@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/application/app_services.dart';
@@ -23,7 +24,7 @@ class EventDetailScreen extends ConsumerWidget {
       return Scaffold(
         appBar: AppBar(),
         body: const EmptyState(
-          title: 'This moment has moved',
+          title: 'Event unavailable',
           message:
               'It may have been changed, removed, or its calendar turned off.',
         ),
@@ -42,7 +43,7 @@ class EventDetailScreen extends ConsumerWidget {
           state.settings.minutes;
       final result = await showOffsetEditor(
         context,
-        title: series ? 'Entire series' : 'This moment',
+        title: series ? 'Entire series' : 'Event reminders',
         current: rule?.minutes,
         inherited: inherited,
       );
@@ -55,63 +56,55 @@ class EventDetailScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Your next moment')),
+      appBar: AppBar(title: const Text('Event details')),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(22),
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              Pill(source.name, color: Color(source.color)),
-              Pill(source.accessLabel),
+              Icon(
+                PhosphorIconsFill.circle,
+                color: Color(source.color),
+                size: 13,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  '${source.name}  ·  ${source.accessLabel}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 12),
           Text(entry.title, style: Theme.of(context).textTheme.headlineLarge),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  const Icon(Icons.schedule_rounded, color: AppColors.indigo),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          event?.allDay == true
-                              ? 'All day · ${event!.allDayDate}'
-                              : DateFormat.yMMMEd().format(
-                                  entry.start.toLocal(),
-                                ),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        if (event?.allDay != true) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            '${DateFormat.jm().format(entry.start.toLocal())} – ${DateFormat.jm().format(entry.end.toLocal())}',
-                          ),
-                        ],
-                        const SizedBox(height: 4),
-                        Text(
-                          'Your phone’s timezone · ${DateTime.now().timeZoneName}',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(PhosphorIconsRegular.clock),
+                  title: Text(
+                    event?.allDay == true
+                        ? DateFormat.yMMMEd().format(
+                            DateTime.parse(event!.allDayDate!),
+                          )
+                        : DateFormat.yMMMEd().format(entry.start.toLocal()),
+                  ),
+                  subtitle: Text(
+                    event?.allDay == true ? 'All day' : _localTimeRange(entry),
+                  ),
+                ),
+                if (event?.location?.isNotEmpty ?? false) ...[
+                  const Divider(indent: 55),
+                  ListTile(
+                    leading: const Icon(PhosphorIconsRegular.mapPin),
+                    title: Text(event!.location!),
                   ),
                 ],
-              ),
+              ],
             ),
           ),
-          if (event?.location?.isNotEmpty ?? false)
-            Padding(
-              padding: const EdgeInsets.only(top: 18),
-              child: Text(event!.location!),
-            ),
           if (event?.description?.isNotEmpty ?? false)
             Padding(
               padding: const EdgeInsets.only(top: 18),
@@ -126,15 +119,18 @@ class EventDetailScreen extends ConsumerWidget {
             const SizedBox(height: 24),
             AsyncButton(
               label: 'Join meeting',
-              icon: Icons.videocam_outlined,
+              icon: PhosphorIconsRegular.videoCamera,
               onPressed: () => openExternal(event!.joinUrl!),
             ),
           ],
-          const SectionHeading('A heads-up, your way'),
+          const SectionHeading('Reminders'),
           const AlarmPauseNotice(),
           if (entry is BusyBlock)
-            const Notice(
-              'This is a shared busy period, which may contain multiple meetings. It follows the calendar’s reminder defaults.',
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Notice(
+                'This is a shared busy period, which may contain multiple meetings. It follows the calendar’s reminder defaults.',
+              ),
             ),
           if (source.mode != SourceMode.alarm)
             Notice(
@@ -150,14 +146,10 @@ class EventDetailScreen extends ConsumerWidget {
               'You declined this invitation, so Nextbell won’t ring for it.',
             )
           else ...[
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in service.offsetsFor(entry, state))
-                  Pill(offsetLabel(m), icon: Icons.notifications_none_rounded),
-              ],
+            _ReminderTimes(
+              entry: entry,
+              offsets: service.offsetsFor(entry, state),
+              settings: state.settings,
             ),
             if (event != null) ...[
               const SizedBox(height: 12),
@@ -173,9 +165,11 @@ class EventDetailScreen extends ConsumerWidget {
                       subtitle: Text(
                         state.overrides.any((r) => r.id == event.id)
                             ? 'Custom reminders'
-                            : 'Using inherited defaults',
+                            : 'Using default reminders',
                       ),
-                      trailing: const Icon(Icons.tune_rounded),
+                      trailing: const Icon(
+                        PhosphorIconsRegular.slidersHorizontal,
+                      ),
                       onTap: () => edit(event.id),
                     ),
                     if (event.seriesKey != null) ...[
@@ -183,9 +177,9 @@ class EventDetailScreen extends ConsumerWidget {
                       ListTile(
                         title: const Text('Entire series'),
                         subtitle: const Text(
-                          'Set a rhythm for recurring meetings',
+                          'Change reminders for every occurrence',
                         ),
-                        trailing: const Icon(Icons.repeat_rounded),
+                        trailing: const Icon(PhosphorIconsRegular.repeat),
                         onTap: () => edit(event.seriesKey!, series: true),
                       ),
                     ],
@@ -197,7 +191,7 @@ class EventDetailScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           TextButton.icon(
             onPressed: () => context.push('/calendars'),
-            icon: const Icon(Icons.calendar_month_outlined),
+            icon: const Icon(PhosphorIconsRegular.calendarDots),
             label: const Text('Calendar settings'),
           ),
           if (event?.webUrl != null)
@@ -205,6 +199,87 @@ class EventDetailScreen extends ConsumerWidget {
               onPressed: () =>
                   perform(context, () => openExternal(event!.webUrl!)),
               child: const Text('Open in Google Calendar'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+String _localTimeRange(AgendaEntry entry) {
+  final start = entry.start.toLocal();
+  final end = entry.end.toLocal();
+  final endFormat = DateUtils.isSameDay(start, end)
+      ? DateFormat.jm()
+      : DateFormat.MMMd().add_jm();
+
+  return '${DateFormat.jm().format(start)} – ${endFormat.format(end)} ${end.timeZoneName}';
+}
+
+/// These are the configured times, not a guarantee of OS delivery.
+class _ReminderTimes extends StatelessWidget {
+  const _ReminderTimes({
+    required this.entry,
+    required this.offsets,
+    required this.settings,
+  });
+
+  final AgendaEntry entry;
+  final List<int> offsets;
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final start = entry.start.toLocal();
+
+    if (offsets.isEmpty) return const Text('No reminders for this event.');
+
+    return AnimatedSize(
+      duration: Motion.duration(context, Motion.standard),
+      alignment: Alignment.topLeft,
+      curve: Motion.smooth,
+      child: Column(
+        children: [
+          for (final minutes in offsets)
+            Builder(
+              builder: (_) {
+                final at = start.subtract(Duration(minutes: minutes));
+                final format = DateUtils.isSameDay(start, at)
+                    ? DateFormat.jm()
+                    : DateFormat.MMMd().add_jm();
+                final enabled = settings.allowsAlarmAt(at);
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        enabled
+                            ? PhosphorIconsRegular.bellRinging
+                            : PhosphorIconsRegular.bellSlash,
+                        size: 21,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          format.format(at),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                      Flexible(
+                        child: Text(
+                          minutes == 0
+                              ? 'At start'
+                              : '${offsetLabel(minutes)} before',
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
         ],
       ),

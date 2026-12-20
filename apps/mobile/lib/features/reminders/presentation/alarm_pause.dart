@@ -5,9 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 
 import '../../../core/application/app_services.dart';
 import '../../../core/models.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common.dart';
 
 // The timer only refreshes the label. Alarms after the cutoff are already
@@ -40,7 +42,7 @@ class AlarmPauseNotice extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 16),
       child: Notice(
         status,
-        icon: Icons.notifications_off_outlined,
+        icon: PhosphorIconsRegular.bellSlash,
         onTap: () => context.push('/alarm-settings'),
       ),
     );
@@ -83,6 +85,7 @@ class _AlarmControlsState extends ConsumerState<AlarmControls> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
+      sheetAnimationStyle: Motion.sheet(context),
       builder: (_) => const _PauseSheet(),
     );
 
@@ -112,15 +115,15 @@ class _AlarmControlsState extends ConsumerState<AlarmControls> {
               horizontal: 20,
               vertical: 4,
             ),
-            leading: const Icon(Icons.timer_outlined),
+            leading: const Icon(PhosphorIconsRegular.timer),
             title: Text(
               status == null
-                  ? 'Pause for a while'
+                  ? 'Pause alarms'
                   : widget.settings.alarmsEnabled
                   ? 'Change pause timer'
                   : 'Set a resume timer',
             ),
-            trailing: const Icon(Icons.chevron_right_rounded),
+            trailing: const Icon(PhosphorIconsRegular.caretRight, size: 18),
             onTap: saving ? null : chooseDuration,
           ),
         ],

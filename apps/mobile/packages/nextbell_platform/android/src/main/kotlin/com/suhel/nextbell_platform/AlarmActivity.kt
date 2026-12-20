@@ -94,7 +94,7 @@ class AlarmActivity : Activity() {
         typeface = if (Build.VERSION.SDK_INT >= 28) Typeface.create(manrope, 600, false)
             else Typeface.create(manrope, Typeface.BOLD)
         fontVariationSettings = "'wght' 600"
-        setTextColor(color(R.color.nextbell_alarm_ink))
+        setTextColor(color(if (primary) R.color.nextbell_alarm_surface else R.color.nextbell_alarm_ink))
         minHeight = dp(56)
         minimumHeight = dp(56)
         setPadding(dp(20), dp(16), dp(20), dp(16))
@@ -102,7 +102,7 @@ class AlarmActivity : Activity() {
         background = RippleDrawable(
             ColorStateList.valueOf(Color.argb(35, 255, 255, 255)),
             shape(
-                color(if (primary) R.color.nextbell_indigo else R.color.nextbell_alarm_card),
+                color(if (primary) R.color.nextbell_alarm_periwinkle else R.color.nextbell_alarm_card),
                 18,
                 if (primary) null else color(R.color.nextbell_alarm_outline),
             ),
@@ -115,7 +115,7 @@ class AlarmActivity : Activity() {
             fun scale(to: Float) = AnimatorSet().apply {
                 playTogether(ObjectAnimator.ofFloat(target, View.SCALE_X, to),
                     ObjectAnimator.ofFloat(target, View.SCALE_Y, to))
-                duration = 160
+                duration = 150
                 interpolator = DecelerateInterpolator()
             }
             addState(intArrayOf(android.R.attr.state_pressed), scale(.98f))
@@ -148,6 +148,7 @@ class AlarmActivity : Activity() {
         add(label("nextbell", 22f, color(R.color.nextbell_alarm_ink), 800), 36)
         val bell = ImageView(this).apply {
             setImageResource(R.drawable.nextbell_alarm_bell)
+            setColorFilter(color(R.color.nextbell_alarm_apricot))
             setPadding(dp(23), dp(23), dp(23), dp(23))
             background = shape(color(R.color.nextbell_indigo), 32)
             rotation = -7f
@@ -156,9 +157,7 @@ class AlarmActivity : Activity() {
         content.addView(bell, LinearLayout.LayoutParams(dp(96), dp(96)).apply { bottomMargin = dp(28) })
         val heading = if (multiple) getString(R.string.nextbell_alarm_count, alarms.size)
             else getString(R.string.nextbell_alarm_heading)
-        add(label(heading, 12f, color(R.color.nextbell_alarm_mint), 600).apply {
-            letterSpacing = .08f
-        }, 12)
+        add(label(heading, 15f, color(R.color.nextbell_alarm_apricot), 700), 12)
         add(label(alarm.title, 34f, color(R.color.nextbell_alarm_ink), 700).apply {
             ViewCompat.setAccessibilityHeading(this, true)
         }, 16)
@@ -207,7 +206,7 @@ class AlarmActivity : Activity() {
         // One short bell gesture. Audio and buttons never wait for animation.
         if (ValueAnimator.areAnimatorsEnabled()) {
             bellMotion = ObjectAnimator.ofFloat(bell, View.ROTATION, -7f, 5f, -11f, -7f).apply {
-                duration = 320
+                duration = 400
                 start()
             }
         }

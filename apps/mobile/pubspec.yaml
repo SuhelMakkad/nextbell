@@ -24,6 +24,9 @@ dependencies:
   url_launcher: 6.3.2
   workmanager: 0.10.9
   cupertino_icons: 1.0.9
+  flutter_animate: 4.5.2
+  phosphor_glyphs: 2.1.2+2
+  animations: 2.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

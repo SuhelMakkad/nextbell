@@ -1,7 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:phosphor_glyphs/phosphor_glyphs.dart';
 
 import '../theme/app_theme.dart';
 
@@ -23,7 +23,7 @@ class BrandMark extends StatelessWidget {
         child: Transform.rotate(
           angle: -.13,
           child: Icon(
-            Icons.notifications_rounded,
+            PhosphorIconsFill.bellSimple,
             size: size * .65,
             color: Colors.white,
           ),
@@ -155,171 +155,171 @@ Future<bool> perform(
 void showMessage(BuildContext context, String text) =>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
-class Entrance extends StatefulWidget {
-  const Entrance({super.key, required this.child, this.index = 0});
-  final Widget child;
-  final int index;
-  @override
-  State<Entrance> createState() => _EntranceState();
-}
-
-class _EntranceState extends State<Entrance>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController controller = AnimationController(
-    vsync: this,
-    duration: Motion.delight,
-  );
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (Motion.reduced(context) || widget.index >= 5) {
-      controller.value = 1;
-    } else if (controller.value == 0) {
-      Future<void>.delayed(
-        Duration(milliseconds: math.min(widget.index, 4) * 35),
-        () {
-          if (mounted) controller.forward();
-        },
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: controller,
-    child: SlideTransition(
-      position: Tween(begin: const Offset(0, .06), end: Offset.zero).animate(
-        CurvedAnimation(parent: controller, curve: Curves.easeOutCubic),
-      ),
-      child: widget.child,
-    ),
-  );
-}
-
-class BellDelight extends StatefulWidget {
+class BellDelight extends StatelessWidget {
   const BellDelight({
     super.key,
     required this.trigger,
     this.size = 28,
     this.color,
   });
+
   final int trigger;
   final double size;
   final Color? color;
+
   @override
-  State<BellDelight> createState() => _BellDelightState();
+  Widget build(BuildContext context) {
+    final bell = Icon(
+      PhosphorIconsFill.bellRinging,
+      size: size,
+      color: color ?? Theme.of(context).colorScheme.primary,
+    );
+
+    if (trigger == 0 || Motion.reduced(context)) return bell;
+
+    return bell
+        .animate(key: ValueKey(trigger))
+        .shake(
+          duration: Motion.delight,
+          curve: Curves.easeOutQuad,
+          rotation: .18,
+          hz: 4,
+        );
+  }
 }
 
-class _BellDelightState extends State<BellDelight>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController controller = AnimationController(
-    vsync: this,
-    duration: Motion.delight,
-  );
-  bool initialized = false;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!initialized && widget.trigger > 0 && !Motion.reduced(context)) {
-      controller.forward();
-    }
-    initialized = true;
-  }
+class AccountAvatar extends StatelessWidget {
+  const AccountAvatar(this.name, {super.key, this.radius = 19});
+
+  final String name;
+  final double radius;
 
   @override
-  void didUpdateWidget(BellDelight oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.trigger != oldWidget.trigger && !Motion.reduced(context)) {
-      controller.forward(from: 0);
-    }
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: colors.primaryContainer,
+      child: Text(
+        name.characters.firstOrNull?.toUpperCase() ?? 'N',
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          color: colors.onPrimaryContainer,
+          fontSize: radius * .85,
+        ),
+      ),
+    );
   }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: controller,
-    builder: (_, child) => Transform.rotate(
-      angle: Motion.reduced(context)
-          ? 0
-          : math.sin(controller.value * math.pi * 5) *
-                (1 - controller.value) *
-                .25,
-      child: child,
-    ),
-    child: Icon(
-      Icons.notifications_active_rounded,
-      size: widget.size,
-      color: widget.color,
-    ),
-  );
 }
 
-class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.color, this.icon});
-  final String text;
-  final Color? color;
-  final IconData? icon;
+/// Shared selection control for mutually exclusive, immediate settings.
+class ChoiceStrip<T> extends StatelessWidget {
+  const ChoiceStrip({
+    super.key,
+    required this.items,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final Map<T, String> items;
+  final T value;
+  final ValueChanged<T>? onChanged;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final c = ColorScheme.fromSeed(
-      seedColor: color ?? theme.colorScheme.primary,
-      brightness: theme.brightness,
-    ).primary;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: c.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: c),
-            const SizedBox(width: 5),
-          ],
-          Flexible(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: c,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
+    final colors = theme.colorScheme;
+    final index = items.keys.toList().indexOf(value);
+
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(15),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: Motion.duration(context, Motion.standard),
+                curve: Motion.smooth,
+                alignment: AlignmentDirectional(
+                  2 * index / (items.length - 1) - 1,
+                  0,
+                ),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / items.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: theme.cardTheme.color,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x120f1244),
+                          blurRadius: 5,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
+            Row(
+              children: [
+                for (final option in items.entries)
+                  Expanded(
+                    child: Semantics(
+                      selected: value == option.key,
+                      inMutuallyExclusiveGroup: true,
+                      button: true,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: onChanged == null
+                            ? null
+                            : () => onChanged!(option.key),
+                        child: Container(
+                          alignment: Alignment.center,
+                          constraints: const BoxConstraints(minHeight: 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            option.value,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelMedium!.copyWith(
+                              color: onChanged == null
+                                  ? theme.disabledColor
+                                  : value == option.key
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class SectionHeading extends StatelessWidget {
-  const SectionHeading(this.title, {super.key, this.trailing});
+  const SectionHeading(this.title, {super.key});
+
   final String title;
-  final Widget? trailing;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 26, bottom: 14),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        ?trailing,
-      ],
+    child: Semantics(
+      header: true,
+      child: Text(title, style: Theme.of(context).textTheme.titleLarge),
     ),
   );
 }
@@ -329,15 +329,14 @@ class Notice extends StatelessWidget {
     this.message, {
     super.key,
     this.onTap,
-    this.icon = Icons.info_outline_rounded,
+    this.icon = PhosphorIconsRegular.info,
   });
   final String message;
   final VoidCallback? onTap;
   final IconData icon;
   @override
   Widget build(BuildContext context) => Card(
-    color: Theme.of(context).colorScheme.secondaryContainer
-        .withValues(alpha: .5),
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(24),
@@ -354,7 +353,7 @@ class Notice extends StatelessWidget {
               ),
             ),
             if (onTap != null)
-              const Icon(Icons.chevron_right_rounded, size: 20),
+              const Icon(PhosphorIconsRegular.caretRight, size: 18),
           ],
         ),
       ),
@@ -368,7 +367,7 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
-    this.icon = Icons.wb_sunny_outlined,
+    this.icon = PhosphorIconsRegular.sunHorizon,
   });
   final String title, message;
   final Widget? action;
@@ -381,10 +380,14 @@ class EmptyState extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            color: AppColors.indigo.withValues(alpha: .08),
+            color: Theme.of(context).colorScheme.primaryContainer,
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 42, color: AppColors.indigo),
+          child: Icon(
+            icon,
+            size: 42,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
         const SizedBox(height: 20),
         Text(
@@ -408,6 +411,7 @@ Future<bool> confirm(
 }) async =>
     await showDialog<bool>(
       context: context,
+      animationStyle: Motion.sheet(context),
       builder: (context) => AlertDialog(
         title: Text(title),
         content: Text(message),

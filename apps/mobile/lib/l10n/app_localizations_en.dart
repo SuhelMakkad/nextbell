@@ -22,19 +22,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings => 'Settings';
 
   @override
-  String get agendaHeadline => 'A little ahead.';
+  String get agendaHeadline => 'Today’s schedule';
 
   @override
-  String get agendaSubtitle => 'Your day, on your terms.';
+  String get tasksHeadline => 'My tasks';
 
   @override
-  String get tasksHeadline => 'Small things.\nMore headspace.';
+  String get settingsHeadline => 'Settings';
 
   @override
-  String get settingsHeadline => 'Make it yours.';
-
-  @override
-  String get accountsAndCalendars => 'Accounts & Calendars';
+  String get accountsAndCalendars => 'Accounts & calendars';
 
   @override
   String get alarmsAndReminders => 'Alarms & reminders';
